@@ -1,0 +1,197 @@
+@import "tailwindcss";
+
+:root {
+  --lux-bg: #f6f3ee;
+  --lux-surface: #fffcf8;
+  --lux-surface-muted: #efeae2;
+  --lux-text: #1c1917;
+  --lux-text-muted: #6b6560;
+  --lux-border: #e4ded4;
+  --lux-primary: #b8860b;
+  --lux-primary-hover: #9a7010;
+  --lux-primary-soft: #f4ebd4;
+  --lux-primary-ink: #1c1917;
+  --lux-star: #c4a35a;
+  --lux-badge: #b42318;
+  --lux-success: #3d6b4f;
+  --lux-success-soft: #e6f0ea;
+  --lux-info: #3d5a6b;
+  --lux-info-soft: #e6eef2;
+  --lux-warning: #b45309;
+  --lux-warning-soft: #f6ead8;
+  --lux-accent: #3d5a4c;
+  --lux-header: #1c1917;
+  --lux-header-ink: #f6f3ee;
+  --lux-nav: #161412;
+  --lux-nav-ink: #f3ede4;
+  --lux-shadow: 0 1px 2px rgb(28 25 23 / 0.04), 0 8px 24px rgb(28 25 23 / 0.04);
+  --lux-radius-sm: 8px;
+  --lux-radius-md: 12px;
+  --lux-radius-lg: 16px;
+  --lux-radius-pill: 999px;
+  --lux-ease: 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html.dark {
+  --lux-bg: #161412;
+  --lux-surface: #1f1c19;
+  --lux-surface-muted: #2a2622;
+  --lux-text: #f3ede4;
+  --lux-text-muted: #a39b92;
+  --lux-border: #3a342e;
+  --lux-primary: #d4af37;
+  --lux-primary-hover: #e3c25c;
+  --lux-primary-soft: #2a2418;
+  --lux-primary-ink: #161412;
+  --lux-star: #d4af37;
+  --lux-badge: #f04438;
+  --lux-success: #7cbc95;
+  --lux-success-soft: #1d2a22;
+  --lux-info: #8ab0c4;
+  --lux-info-soft: #1c262c;
+  --lux-warning: #e3a15a;
+  --lux-warning-soft: #2c2218;
+  --lux-accent: #8aa392;
+  --lux-header: #12100e;
+  --lux-header-ink: #f3ede4;
+  --lux-nav: #12100e;
+  --lux-nav-ink: #f3ede4;
+  --lux-shadow: 0 1px 2px rgb(0 0 0 / 0.24), 0 10px 28px rgb(0 0 0 / 0.28);
+}
+
+@theme inline {
+  --color-primary: var(--lux-primary);
+  --color-primary-hover: var(--lux-primary-hover);
+  --color-primary-soft: var(--lux-primary-soft);
+  --color-primary-ink: var(--lux-primary-ink);
+  --color-bg: var(--lux-bg);
+  --color-surface: var(--lux-surface);
+  --color-surface-muted: var(--lux-surface-muted);
+  --color-ink: var(--lux-text);
+  --color-muted: var(--lux-text-muted);
+  --color-line: var(--lux-border);
+  --color-star: var(--lux-star);
+  --color-badge: var(--lux-badge);
+  --color-success: var(--lux-success);
+  --color-success-soft: var(--lux-success-soft);
+  --color-info: var(--lux-info);
+  --color-info-soft: var(--lux-info-soft);
+  --color-warning: var(--lux-warning);
+  --color-warning-soft: var(--lux-warning-soft);
+  --color-accent: var(--lux-accent);
+  --color-header: var(--lux-header);
+  --color-header-ink: var(--lux-header-ink);
+  --color-nav: var(--lux-nav);
+  --color-nav-ink: var(--lux-nav-ink);
+  --radius-sm: var(--lux-radius-sm);
+  --radius-md: var(--lux-radius-md);
+  --radius-lg: var(--lux-radius-lg);
+  --radius-pill: var(--lux-radius-pill);
+  --shadow-card: var(--lux-shadow);
+  --font-sans: var(--font-jakarta), "Noto Sans Ethiopic", ui-sans-serif, system-ui, sans-serif;
+  --font-ethiopic: var(--font-ethiopic), "Noto Sans Ethiopic", var(--font-jakarta), ui-sans-serif, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  min-height: 100%;
+}
+
+html {
+  color-scheme: light;
+}
+
+html.dark {
+  color-scheme: dark;
+}
+
+body {
+  margin: 0;
+  background: var(--lux-bg);
+  color: var(--lux-text);
+  font-family: var(--font-sans);
+  font-feature-settings: "ss01", "cv11";
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+option {
+  background: var(--lux-surface);
+  color: var(--lux-text);
+}
+
+img {
+  max-width: 100%;
+  display: block;
+}
+
+a {
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--lux-primary);
+  outline-offset: 2px;
+}
+
+.amharic {
+  font-family: var(--font-ethiopic);
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@keyframes lux-shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes lux-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.lux-fade {
+  animation: lux-fade-up 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.lux-skeleton {
+  position: relative;
+  overflow: hidden;
+  background: var(--lux-surface-muted);
+}
+
+.lux-skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.35), transparent);
+  animation: lux-shimmer 1.2s infinite;
+}
+
+html.dark .lux-skeleton::after {
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.06), transparent);
+}

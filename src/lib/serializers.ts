@@ -1,0 +1,353 @@
+import type { Hotel, MenuItem, Order, Room, Booking, CartLine, Promotion, OrderStatus } from "./types";
+import { prisma } from "./prisma";
+import { riderPay } from "./commerce";
+import { canonicalOrderStatus, hotelAdvanceTarget } from "./orderWorkflow";
+
+export async function hotelDto(
+  hotel: {
+    id: string;
+    name: string;
+    nameAm: string;
+    nameOm: string;
+    description: string;
+    descriptionAm: string;
+    descriptionOm: string;
+    image: string;
+    address: string;
+    lat: number;
+    lng: number;
+    packaging: string;
+    kind: string;
+    comingSoon: boolean;
+    deliveryMode?: string;
+    acceptsDelivery?: boolean;
+    acceptsPickup?: boolean;
+    acceptsDineIn?: boolean;
+    ownerId: string;
+    reviews?: { rating: number; userId?: string }[];
+    menuItems?: { category: string; _count?: { likes: number } }[];
+    _count?: { menuItems: number; rooms: number; orders: number };
+  },
+  userId?: string | null,
+): Promise<Hotel> {
+  const reviews = hotel.reviews ?? [];
+  const rating =
+    reviews.length === 0 ? 0 : reviews.reduce((sum, row) => sum + row.rating, 0) / reviews.length;
+  const categories = [...new Set((hotel.menuItems ?? []).map((item) => item.category))];
+  const likeCount = (hotel.menuItems ?? []).reduce((sum, item) => sum + (item._count?.likes ?? 0), 0);
+  const orderCount = hotel._count?.orders ?? 0;
+  const mine = userId ? reviews.find((row) => row.userId === userId) : undefined;
+  return {
+    id: hotel.id,
+    name: hotel.name,
+    nameAm: hotel.nameAm || undefined,
+    nameOm: hotel.nameOm || undefined,
+    description: hotel.description,
+    descriptionAm: hotel.descriptionAm || undefined,
+    descriptionOm: hotel.descriptionOm || undefined,
+    image: hotel.image,
+    address: hotel.address,
+    lat: hotel.lat || undefined,
+    lng: hotel.lng || undefined,
+    packaging: hotel.packaging,
+    kind: hotel.kind as Hotel["kind"],
+    comingSoon: hotel.comingSoon,
+    deliveryMode: (hotel.deliveryMode as Hotel["deliveryMode"]) || "both",
+    acceptsDelivery: hotel.acceptsDelivery !== false,
+    acceptsPickup: hotel.acceptsPickup !== false,
+    acceptsDineIn: hotel.acceptsDineIn !== false,
+    ownerId: hotel.ownerId,
+    rating: Number(rating.toFixed(1)),
+    reviews: reviews.length,
+    myRating: mine?.rating,
+    orderCount,
+    likeCount,
+    popularity: Number((rating * reviews.length + orderCount * 2 + likeCount).toFixed(1)),
+    categories,
+    menuCount: hotel._count?.menuItems,
+    roomCount: hotel._count?.rooms,
+  };
+}
+
+export function menuDto(
+  item: {
+    id: string;
+    hotelId: string;
+    name: string;
+    nameAm: string;
+    nameOm: string;
+    price: number;
+    image: string;
+    category: string;
+    description: string;
+    descriptionAm: string;
+    descriptionOm: string;
+    _count?: { likes: number };
+    hotel?: { name?: string; nameAm?: string; nameOm?: string; lat?: number; lng?: number; address?: string };
+  },
+  liked = false,
+): MenuItem {
+  return {
+    id: item.id,
+    hotelId: item.hotelId,
+    hotelName: item.hotel?.name,
+    hotelNameAm: item.hotel?.nameAm || undefined,
+    hotelNameOm: item.hotel?.nameOm || undefined,
+    name: item.name,
+    nameAm: item.nameAm || undefined,
+    nameOm: item.nameOm || undefined,
+    price: item.price,
+    image: item.image,
+    category: item.category as MenuItem["category"],
+    description: item.description,
+    descriptionAm: item.descriptionAm || undefined,
+    descriptionOm: item.descriptionOm || undefined,
+    likes: item._count?.likes ?? 0,
+    liked,
+  };
+}
+
+export const orderHotelSelect = {
+  name: true,
+  nameAm: true,
+  nameOm: true,
+  lat: true,
+  lng: true,
+  address: true,
+  comingSoon: true,
+  deliveryMode: true,
+  acceptsDelivery: true,
+  acceptsPickup: true,
+  acceptsDineIn: true,
+} as const;
+
+export const orderInclude = {
+  items: true,
+  customer: { select: { name: true } },
+  rider: { select: { name: true } },
+  hotel: { select: orderHotelSelect },
+} as const;
+
+export function orderDto(order: {
+  id: string;
+  number: number;
+  hotelId: string;
+  customerId: string;
+  riderId: string | null;
+  status: string;
+  type: string;
+  address: string;
+  total: number;
+  createdAt: Date;
+  preparingAt?: Date | null;
+  readyAt?: Date | null;
+  deliveringAt?: Date | null;
+  completedAt?: Date | null;
+  dropoffLat?: number;
+  dropoffLng?: number;
+  paymentMethod?: string;
+  paymentStatus?: string;
+  paymentRef?: string;
+  tableCode?: string;
+  tableLabel?: string;
+  items: { menuItemId: string; name: string; nameAm: string; nameOm: string; quantity: number; price: number }[];
+  hotel?: { name: string; nameAm?: string; nameOm?: string; lat?: number; lng?: number; address?: string };
+  customer?: { name?: string | null } | null;
+  rider?: { name?: string | null } | null;
+}): Order {
+  const status = canonicalOrderStatus(order.status) as OrderStatus;
+  return {
+    id: order.id,
+    number: order.number,
+    hotelId: order.hotelId,
+    hotelName: order.hotel?.name,
+    hotelNameAm: order.hotel?.nameAm || undefined,
+    hotelNameOm: order.hotel?.nameOm || undefined,
+    hotelLat: order.hotel?.lat || undefined,
+    hotelLng: order.hotel?.lng || undefined,
+    hotelAddress: order.hotel?.address || undefined,
+    customerId: order.customerId,
+    customerName: order.customer?.name || undefined,
+    riderId: order.riderId ?? undefined,
+    riderName: order.rider?.name || undefined,
+    status,
+    type: order.type as Order["type"],
+    address: order.address,
+    dropoffLat: order.dropoffLat || undefined,
+    dropoffLng: order.dropoffLng || undefined,
+    total: order.total,
+    riderPay: riderPay(order.total),
+    nextStatus:
+      hotelAdvanceTarget({
+        customerId: order.customerId,
+        riderId: order.riderId,
+        status,
+        type: order.type,
+        paymentMethod: order.paymentMethod || "cash",
+        paymentStatus: order.paymentStatus || "unpaid",
+      }) ?? undefined,
+    paymentMethod: (order.paymentMethod as Order["paymentMethod"]) || "cash",
+    paymentStatus: (order.paymentStatus as Order["paymentStatus"]) || "unpaid",
+    paymentRef: order.paymentRef || undefined,
+    tableCode: order.tableCode || undefined,
+    tableLabel: order.tableLabel || undefined,
+    createdAt: order.createdAt.toISOString(),
+    preparingAt: order.preparingAt?.toISOString(),
+    readyAt: order.readyAt?.toISOString(),
+    deliveringAt: order.deliveringAt?.toISOString(),
+    completedAt: order.completedAt?.toISOString(),
+    items: order.items.map((line) => ({
+      menuItemId: line.menuItemId,
+      name: line.name,
+      nameAm: line.nameAm || undefined,
+      nameOm: line.nameOm || undefined,
+      quantity: line.quantity,
+      price: line.price,
+    })),
+  };
+}
+
+export function promoDto(row: {
+  id: string;
+  hotelId: string;
+  title: string;
+  titleAm: string;
+  titleOm: string;
+  body: string;
+  bodyAm: string;
+  bodyOm: string;
+  image: string;
+  active: boolean;
+  startsAt?: Date | string;
+  endsAt?: Date | string;
+  hotel?: { name: string; nameAm: string; nameOm: string; image?: string };
+}): Promotion {
+  return {
+    id: row.id,
+    hotelId: row.hotelId,
+    hotelName: row.hotel?.name,
+    hotelNameAm: row.hotel?.nameAm,
+    hotelNameOm: row.hotel?.nameOm,
+    title: row.title,
+    titleAm: row.titleAm || undefined,
+    titleOm: row.titleOm || undefined,
+    body: row.body,
+    bodyAm: row.bodyAm || undefined,
+    bodyOm: row.bodyOm || undefined,
+    image: row.image || row.hotel?.image || "",
+    active: row.active,
+    startsAt: row.startsAt ? new Date(row.startsAt).toISOString() : "",
+    endsAt: row.endsAt ? new Date(row.endsAt).toISOString() : "",
+    href: `/customer/restaurants/${row.hotelId}`,
+  };
+}
+
+export function roomDto(room: {
+  id: string;
+  hotelId: string;
+  number: string;
+  type: string;
+  status: string;
+  price: number;
+  capacity: number;
+}): Room {
+  return {
+    id: room.id,
+    hotelId: room.hotelId,
+    number: room.number,
+    type: room.type,
+    status: room.status as Room["status"],
+    price: room.price,
+    capacity: room.capacity,
+  };
+}
+
+export function bookingDto(booking: {
+  id: string;
+  hotelId: string;
+  roomId: string;
+  customerId?: string | null;
+  guestName: string;
+  guestPhone: string;
+  checkIn: string;
+  checkOut: string;
+  status: string;
+  nights: number;
+  total: number;
+  paymentMethod?: string;
+  paymentStatus?: string;
+  room?: { number: string };
+}): Booking {
+  return {
+    id: booking.id,
+    hotelId: booking.hotelId,
+    roomId: booking.roomId,
+    customerId: booking.customerId ?? undefined,
+    roomNumber: booking.room?.number,
+    guestName: booking.guestName,
+    guestPhone: booking.guestPhone,
+    checkIn: booking.checkIn,
+    checkOut: booking.checkOut,
+    status: booking.status as Booking["status"],
+    nights: booking.nights,
+    total: booking.total,
+    paymentMethod: (booking.paymentMethod as Booking["paymentMethod"]) || "cash",
+    paymentStatus: (booking.paymentStatus as Booking["paymentStatus"]) || "unpaid",
+  };
+}
+
+export function cartDto(row: {
+  quantity: number;
+  item: {
+    id: string;
+    hotelId: string;
+    name: string;
+    nameAm: string;
+    nameOm: string;
+    price: number;
+    image: string;
+    category: string;
+    description: string;
+    descriptionAm: string;
+    descriptionOm: string;
+    _count?: { likes: number };
+    hotel?: {
+      name: string;
+      nameAm: string;
+      nameOm: string;
+      acceptsDelivery?: boolean;
+      acceptsPickup?: boolean;
+      acceptsDineIn?: boolean;
+    };
+  };
+}): CartLine {
+  return {
+    menuItemId: row.item.id,
+    hotelId: row.item.hotelId,
+    hotelName: row.item.hotel?.name,
+    hotelNameAm: row.item.hotel?.nameAm,
+    hotelNameOm: row.item.hotel?.nameOm,
+    acceptsDelivery: row.item.hotel?.acceptsDelivery !== false,
+    acceptsPickup: row.item.hotel?.acceptsPickup !== false,
+    acceptsDineIn: row.item.hotel?.acceptsDineIn !== false,
+    quantity: row.quantity,
+    item: menuDto(row.item),
+  };
+}
+
+export const hotelInclude = {
+  reviews: { select: { rating: true, userId: true } },
+  menuItems: { select: { category: true, _count: { select: { likes: true } } } },
+  _count: { select: { menuItems: true, rooms: true, orders: true } },
+} as const;
+
+export async function nextOrderNumber() {
+  const last = await prisma.order.findFirst({ orderBy: { number: "desc" }, select: { number: true } });
+  return (last?.number ?? 100) + 1;
+}
+
+export async function hotelIdFor(userId: string, hotelId: string | null) {
+  if (hotelId) return hotelId;
+  const owned = await prisma.hotel.findFirst({ where: { ownerId: userId }, select: { id: true } });
+  return owned?.id ?? null;
+}

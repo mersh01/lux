@@ -1,0 +1,229 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { ShoppingCart } from "lucide-react";
+import Link from "next/link";
+import { MenuRow } from "@/components/customer/Cards";
+import { Chip, EmptyState, Rating } from "@/components/ui/Primitives";
+import { DistanceChip } from "@/components/maps/DistanceChip";
+import { MapModal } from "@/components/maps/MapModal";
+import { Button } from "@/components/ui/Button";
+import { Field } from "@/components/ui/Fields";
+import { api } from "@/lib/api";
+import { isMsgKey, pickLocalized } from "@/lib/i18n";
+import { useApp, useQuery } from "@/lib/store";
+import { useToast } from "@/components/ui/Toast";
+import type { DiningTable, Hotel, MenuItem, Room } from "@/lib/types";
+
+const CATEGORIES = ["All", "Beverages", "Fasting", "Regular"] as const;
+
+export default function RestaurantPage() {
+  const params = useParams<{ id: string }>();
+  const search = useSearchParams();
+  const tableToken = search.get("table") || "";
+  const router = useRouter();
+  const { refresh, cartCount, locale, t } = useApp();
+  const toast = useToast();
+  const { data: hotel, setData: setHotel, error } = useQuery<Hotel>(
+    `/api/hotels/${params.id}${tableToken ? `?table=${tableToken}` : ""}`,
+  );
+  const { data: menu, reload: reloadMenu } = useQuery<MenuItem[]>(`/api/menu?hotelId=${params.id}`);
+  const { data: rooms, reload: reloadRooms } = useQuery<Room[]>(`/api/rooms?hotelId=${params.id}`);
+  const { data: seated } = useQuery<{ table: DiningTable } | null>(
+    tableToken ? `/api/tables?token=${tableToken}` : null,
+  );
+
+  useEffect(() => {
+    if (!seated?.table) return;
+    sessionStorage.setItem(
+      "lux_table",
+      JSON.stringify({ token: seated.table.token, label: seated.table.label, hotelId: seated.table.hotelId }),
+    );
+  }, [seated]);
+  const [category, setCategory] = useState<(typeof CATEGORIES)[number]>("All");
+  const [mapOpen, setMapOpen] = useState(false);
+  const items = useMemo(
+    () => (menu ?? []).filter((item) => category === "All" || item.category === category),
+    [category, menu],
+  );
+
+  async function add(item: MenuItem) {
+    await api("/api/cart", { method: "POST", body: JSON.stringify({ menuItemId: item.id, quantity: 1 }) });
+    await refresh();
+    toast(t("item.addToCart"));
+  }
+
+  async function like(item: MenuItem) {
+    await api(`/api/menu/${item.id}/like`, { method: "POST" });
+    await reloadMenu();
+  }
+
+  if (error) return <EmptyState title={t("city.blocked")} body={t("city.blockedBody")} />;
+  if (!hotel) return <EmptyState title={t("rest.loading")} body={t("rest.loadingBody")} />;
+
+  return (
+    <div className="-mx-4 -mt-4 lg:-mx-6">
+      <div className="relative">
+        {hotel.image ? (
+          <img
+            src={hotel.image}
+            alt={pickLocalized(locale, hotel.name, hotel.nameAm, hotel.nameOm)}
+            className="h-52 w-full object-cover md:h-72"
+          />
+        ) : (
+          <div className="grid h-52 place-items-center bg-surface-muted md:h-72">No photo</div>
+        )}
+        <Link
+          href="/customer"
+          className="absolute left-4 top-4 grid h-10 w-10 place-items-center rounded-full bg-header/70 text-header-ink"
+          aria-label="Back"
+        >
+          ←
+        </Link>
+      </div>
+      <div className="px-4 pb-8 lg:px-6">
+        <h1 className="mt-5 text-3xl font-semibold tracking-tight">
+          {pickLocalized(locale, hotel.name, hotel.nameAm, hotel.nameOm)}
+        </h1>
+        {seated?.table ? (
+          <p className="mt-2 text-sm font-semibold text-primary">{t("table.seated", { name: seated.table.label })}</p>
+        ) : null}
+        <div className="mt-2 flex flex-wrap items-center gap-3 text-sm text-muted">
+          <Rating
+            value={hotel.rating}
+            reviews={hotel.reviews}
+            myRating={hotel.myRating}
+            onRate={async (rating) => {
+              const next = await api<Hotel>("/api/reviews", {
+                method: "POST",
+                body: JSON.stringify({ hotelId: hotel.id, rating }),
+              });
+              setHotel(next);
+            }}
+          />
+          <span>
+            {t("packaging")}: {hotel.packaging}
+          </span>
+          <DistanceChip
+            to={hotel.lat && hotel.lng ? { lat: hotel.lat, lng: hotel.lng } : null}
+            area={hotel.address}
+            onClick={() => setMapOpen(true)}
+          />
+        </div>
+        <MapModal
+          open={mapOpen}
+          onClose={() => setMapOpen(false)}
+          title={pickLocalized(locale, hotel.name, hotel.nameAm, hotel.nameOm)}
+          destination={{
+            lat: hotel.lat ?? 0,
+            lng: hotel.lng ?? 0,
+            label: pickLocalized(locale, hotel.name, hotel.nameAm, hotel.nameOm),
+          }}
+        />
+        <div className="no-scrollbar sticky top-0 z-10 -mx-4 mt-5 flex gap-2 overflow-x-auto border-b border-line bg-bg/95 px-4 py-3 backdrop-blur lg:-mx-6 lg:px-6">
+          {CATEGORIES.map((entry) => (
+            <Chip key={entry} active={category === entry} onClick={() => setCategory(entry)}>
+              {entry === "All"
+                ? t("cat.all")
+                : entry === "Beverages"
+                  ? t("cat.beverages")
+                  : entry === "Fasting"
+                    ? t("cat.fasting")
+                    : t("cat.regular")}
+            </Chip>
+          ))}
+        </div>
+        <div className="mt-4 grid gap-3">
+          {items.length === 0 ? (
+            <EmptyState title={t("rest.empty")} body={t("rest.emptyBody")} />
+          ) : (
+            items.map((item) => (
+              <MenuRow
+                key={item.id}
+                item={item}
+                likes={item.likes}
+                href={`/customer/items/${item.id}`}
+                onAdd={() => void add(item)}
+                onLike={() => void like(item)}
+              />
+            ))
+          )}
+        </div>
+        {(hotel.roomCount ?? 0) > 0 || (rooms ?? []).length > 0 ? (
+          <>
+            <h2 className="mt-8 mb-3 text-lg font-bold">{t("book.room")}</h2>
+            <BookRoomForm
+              rooms={(rooms ?? []).filter((room) => room.status === "available")}
+              onBooked={() => {
+                void reloadRooms();
+                router.refresh();
+              }}
+            />
+          </>
+        ) : null}
+      </div>
+      {cartCount > 0 ? (
+        <Link
+          href="/customer/cart"
+          className="fixed bottom-24 right-4 z-10 grid h-14 w-14 place-items-center rounded-md bg-header text-header-ink shadow-card lg:bottom-8"
+          aria-label="Open cart"
+        >
+          <span className="relative">
+            <ShoppingCart />
+            <span className="absolute -right-2 -top-2 grid h-5 min-w-5 place-items-center rounded-pill bg-badge px-1 text-[10px] font-bold text-white">
+              {cartCount}
+            </span>
+          </span>
+        </Link>
+      ) : null}
+    </div>
+  );
+}
+
+function BookRoomForm({ rooms, onBooked }: { rooms: Room[]; onBooked: () => void }) {
+  const { t } = useApp();
+  const [error, setError] = useState<string | null>(null);
+  if (rooms.length === 0) {
+    return <EmptyState title={t("book.none")} body={t("rest.emptyBody")} />;
+  }
+  return (
+    <form
+      className="grid gap-3 rounded-lg bg-surface p-4 shadow-card md:grid-cols-2"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        const form = new FormData(event.currentTarget);
+        setError(null);
+        try {
+          await api("/api/bookings", {
+            method: "POST",
+            body: JSON.stringify({
+              roomId: String(form.get("roomId")),
+              checkIn: String(form.get("checkIn")),
+              checkOut: String(form.get("checkOut")),
+            }),
+          });
+          onBooked();
+        } catch (err) {
+          const message = err instanceof Error ? err.message : "Booking failed";
+          setError(isMsgKey(message) ? t(message) : message);
+        }
+      }}
+    >
+      <label className="block text-sm font-medium md:col-span-2">
+        Room
+        <select name="roomId" className="mt-1 h-11 w-full rounded-md border border-line px-3" required>
+          {rooms.map((room) => (
+            <option key={room.id} value={room.id}>
+              {room.number} · {room.type} · ETB {room.price.toFixed(2)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <Field name="checkIn" type="date" label={t("book.checkIn")} required />
+      <Field name="checkOut" type="date" label={t("book.checkOut")} required />
+      {error ? <p className="text-sm text-badge md:col-span-2">{error}</p> : null}
+      <Button className="md:col-span-2">{t("book.submit")}</Button>
+    </form>
+  );
+}

@@ -1,0 +1,93 @@
+import { catchRoute, jsonError, requireSession } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { promoDto } from "@/lib/serializers";
+import { viewerPlace, visibleInCity } from "@/lib/placeFilter";
+
+const hotelSelect = { name: true, nameAm: true, nameOm: true, image: true, lat: true, lng: true, address: true };
+
+function parseWhen(value?: string) {
+  if (!value?.trim()) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+export async function GET(request: Request) {
+  try {
+    const session = await requireSession().catch(() => null);
+    const { searchParams } = new URL(request.url);
+    const hotelIdParam = searchParams.get("hotelId");
+    const all = searchParams.get("all") === "1";
+
+    if (all) {
+      await requireSession(["admin"]);
+      const rows = await prisma.promotion.findMany({
+        where: hotelIdParam ? { hotelId: hotelIdParam } : {},
+        include: { hotel: { select: hotelSelect } },
+        orderBy: { startsAt: "desc" },
+      });
+      return Response.json(rows.map(promoDto));
+    }
+
+    const now = new Date();
+    const rows = await prisma.promotion.findMany({
+      where: {
+        active: true,
+        ...(hotelIdParam ? { hotelId: hotelIdParam } : {}),
+      },
+      include: { hotel: { select: hotelSelect } },
+      orderBy: { startsAt: "desc" },
+    });
+    const viewer = await viewerPlace(session?.id ?? null);
+    return Response.json(
+      rows
+        .filter((row) => row.startsAt <= now && row.endsAt >= now && visibleInCity(viewer, row.hotel))
+        .map(promoDto),
+    );
+  } catch (error) {
+    return catchRoute(error);
+  }
+}
+
+export async function POST(request: Request) {
+  try {
+    await requireSession(["admin"]);
+    const body = (await request.json()) as {
+      title?: string;
+      titleAm?: string;
+      titleOm?: string;
+      body?: string;
+      bodyAm?: string;
+      bodyOm?: string;
+      image?: string;
+      hotelId?: string;
+      active?: boolean;
+      startsAt?: string;
+      endsAt?: string;
+    };
+    const startsAt = parseWhen(body.startsAt);
+    const endsAt = parseWhen(body.endsAt);
+    if (!body.hotelId || !body.title?.trim() || !startsAt || !endsAt) {
+      return jsonError("promo.required", 400);
+    }
+    if (endsAt <= startsAt) return jsonError("promo.invalidDates", 400);
+    const created = await prisma.promotion.create({
+      data: {
+        hotelId: body.hotelId,
+        title: body.title.trim(),
+        titleAm: body.titleAm?.trim() || "",
+        titleOm: body.titleOm?.trim() || "",
+        body: body.body?.trim() || "",
+        bodyAm: body.bodyAm?.trim() || "",
+        bodyOm: body.bodyOm?.trim() || "",
+        image: body.image?.trim() || "",
+        active: body.active !== false,
+        startsAt,
+        endsAt,
+      },
+      include: { hotel: { select: hotelSelect } },
+    });
+    return Response.json(promoDto(created));
+  } catch (error) {
+    return catchRoute(error);
+  }
+}

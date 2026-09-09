@@ -1,0 +1,283 @@
+generator client {
+  provider      = "prisma-client-js"
+  output        = "../src/generated/prisma"
+  binaryTargets = ["native", "windows", "rhel-openssl-3.0.x"]
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  name      String
+  email     String   @unique
+  phone     String   @default("")
+  address   String   @default("")
+  lat       Float    @default(0)
+  lng       Float    @default(0)
+  password  String
+  role      String
+  staffRole    String @default("")
+  permissions  String @default("")
+  hotelId      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  workplace     Hotel?         @relation("HotelStaff", fields: [hotelId], references: [id], onDelete: SetNull)
+  ownedHotels   Hotel[]        @relation("HotelOwner")
+  orders        Order[]        @relation("CustomerOrders")
+  deliveries    Order[]        @relation("RiderOrders")
+  bookings      Booking[]
+  cartItems     CartItem[]
+  likes         MenuLike[]
+  reviews       Review[]
+  notifications Notification[]
+}
+
+model Hotel {
+  id             String   @id @default(cuid())
+  name           String
+  nameAm         String   @default("")
+  nameOm         String   @default("")
+  description    String   @default("")
+  descriptionAm  String   @default("")
+  descriptionOm  String   @default("")
+  image          String   @default("")
+  address        String   @default("")
+  lat            Float    @default(0)
+  lng            Float    @default(0)
+  packaging      String   @default("Not specified")
+  kind           String   @default("both")
+  comingSoon       Boolean @default(false)
+  deliveryMode     String  @default("both")
+  acceptsDelivery  Boolean @default(true)
+  acceptsPickup    Boolean @default(true)
+  acceptsDineIn    Boolean @default(true)
+  ownerId          String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  owner     User       @relation("HotelOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  staff     User[]     @relation("HotelStaff")
+  menuItems MenuItem[]
+  rooms     Room[]
+  orders    Order[]
+  bookings  Booking[]
+  reviews    Review[]
+  promotions Promotion[]
+  tables     DiningTable[]
+}
+
+model Promotion {
+  id        String   @id @default(cuid())
+  hotelId   String
+  title     String
+  titleAm   String   @default("")
+  titleOm   String   @default("")
+  body      String   @default("")
+  bodyAm    String   @default("")
+  bodyOm    String   @default("")
+  image     String   @default("")
+  active    Boolean  @default(true)
+  startsAt  DateTime @default(now())
+  endsAt    DateTime @default(now())
+  createdAt DateTime @default(now())
+
+  hotel Hotel @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+}
+
+model MenuItem {
+  id             String   @id @default(cuid())
+  hotelId        String
+  name           String
+  nameAm         String   @default("")
+  nameOm         String   @default("")
+  price          Float
+  image          String   @default("")
+  category       String   @default("Regular")
+  description    String   @default("")
+  descriptionAm  String   @default("")
+  descriptionOm  String   @default("")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  hotel     Hotel      @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+  cartItems CartItem[]
+  likes     MenuLike[]
+  orderItems OrderItem[]
+}
+
+model MenuLike {
+  userId     String
+  menuItemId String
+  createdAt  DateTime @default(now())
+
+  user User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  item MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+
+  @@id([userId, menuItemId])
+}
+
+model CartItem {
+  id         String @id @default(cuid())
+  userId     String
+  menuItemId String
+  quantity   Int    @default(1)
+
+  user User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  item MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, menuItemId])
+}
+
+model Order {
+  id         String   @id @default(cuid())
+  number     Int      @unique
+  hotelId    String
+  customerId String
+  riderId    String?
+  status     String   @default("pending")
+  type       String   @default("delivery")
+  address    String   @default("")
+  dropoffLat Float    @default(0)
+  dropoffLng Float    @default(0)
+  total      Float
+  paymentMethod String @default("cash")
+  paymentStatus String @default("unpaid")
+  paymentRef    String @default("")
+  paidAt        DateTime?
+  tableCode     String    @default("")
+  tableLabel    String    @default("")
+  preparingAt   DateTime?
+  readyAt       DateTime?
+  deliveringAt  DateTime?
+  completedAt   DateTime?
+  cancelledAt   DateTime?
+  cancelledBy   String    @default("")
+  cancellationReason String @default("")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  hotel    Hotel       @relation(fields: [hotelId], references: [id], onDelete: Restrict)
+  customer User        @relation("CustomerOrders", fields: [customerId], references: [id], onDelete: Restrict)
+  rider    User?       @relation("RiderOrders", fields: [riderId], references: [id], onDelete: SetNull)
+  items    OrderItem[]
+  events   OrderEvent[]
+
+  @@index([paymentRef])
+  @@index([status, type, riderId])
+}
+
+model OrderEvent {
+  id         String   @id @default(cuid())
+  orderId    String
+  event      String
+  fromStatus String   @default("")
+  toStatus   String   @default("")
+  actorId    String   @default("")
+  actorRole  String   @default("")
+  note       String   @default("")
+  createdAt  DateTime @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, createdAt])
+}
+
+model OrderItem {
+  id         String @id @default(cuid())
+  orderId    String
+  menuItemId String
+  name       String
+  nameAm     String @default("")
+  nameOm     String @default("")
+  quantity   Int
+  price      Float
+
+  order Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  item  MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Restrict)
+}
+
+model Room {
+  id       String @id @default(cuid())
+  hotelId  String
+  number   String
+  type     String
+  status   String @default("available")
+  price    Float
+  capacity Int    @default(2)
+
+  hotel    Hotel     @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+  bookings Booking[]
+
+  @@unique([hotelId, number])
+}
+
+model Booking {
+  id         String   @id @default(cuid())
+  hotelId    String
+  roomId     String
+  customerId String?
+  guestName  String
+  guestPhone String
+  checkIn    String
+  checkOut   String
+  status     String   @default("confirmed")
+  nights     Int
+  total      Float
+  paymentMethod String @default("cash")
+  paymentStatus String @default("unpaid")
+  createdAt  DateTime @default(now())
+
+  hotel    Hotel @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+  room     Room  @relation(fields: [roomId], references: [id], onDelete: Restrict)
+  customer User? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+
+  @@index([customerId])
+}
+
+model DiningTable {
+  id        String   @id @default(cuid())
+  hotelId   String
+  label     String
+  token     String   @unique
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  hotel Hotel @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+}
+
+model Setting {
+  key   String @id
+  value String
+}
+
+model Review {
+  id        String   @id @default(cuid())
+  hotelId   String
+  userId    String
+  rating    Int
+  comment   String   @default("")
+  createdAt DateTime @default(now())
+
+  hotel Hotel @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([hotelId, userId])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  key       String
+  params    String   @default("{}")
+  href      String   @default("")
+  kind      String   @default("info")
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}

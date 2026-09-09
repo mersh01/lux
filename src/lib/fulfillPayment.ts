@@ -1,0 +1,80 @@
+import { prisma } from "./prisma";
+import { hotelAudience, notifyUsers } from "./notify";
+import { canonicalOrderStatus, recordOrderEvents } from "./orderWorkflow";
+
+export async function fulfillPaidOrders(paymentRef: string) {
+  const pending = await prisma.order.findMany({
+    where: {
+      paymentRef,
+      paymentStatus: { in: ["pending", "failed"] },
+    },
+    include: { hotel: { select: { name: true } } },
+  });
+  if (pending.length === 0) {
+    return prisma.order.findMany({
+      where: { paymentRef },
+      include: {
+        items: true,
+        customer: { select: { name: true } },
+        rider: { select: { name: true } },
+        hotel: { select: { name: true, nameAm: true, nameOm: true, lat: true, lng: true, address: true } },
+      },
+    });
+  }
+  const paidAt = new Date();
+  for (const order of pending) {
+    const status = order.status === "pending_payment" ? "pending" : order.status;
+    await prisma.order.update({
+      where: { id: order.id },
+      data: { paymentStatus: "paid", paidAt, status },
+    });
+  }
+  await recordOrderEvents(
+    pending.map((order) => order.id),
+    {
+      event: "payment_paid",
+      fromStatus: pending[0]?.paymentStatus ?? "pending",
+      toStatus: "paid",
+      actorRole: "payment",
+      note: paymentRef,
+    },
+  );
+  for (const order of pending) {
+    if (canonicalOrderStatus(order.status) !== "pending" && order.status !== "pending_payment") continue;
+    await notifyUsers(await hotelAudience(order.hotelId), {
+      key: "notify.orderCreated",
+      params: { number: order.number, name: order.hotel?.name ?? "" },
+      href: "/hotel/orders",
+      kind: "order",
+    });
+  }
+  return prisma.order.findMany({
+    where: { paymentRef },
+    include: {
+      items: true,
+      customer: { select: { name: true } },
+      rider: { select: { name: true } },
+      hotel: { select: { name: true, nameAm: true, nameOm: true, lat: true, lng: true, address: true } },
+    },
+  });
+}
+
+export async function markDigitalPaymentFailed(paymentRef: string) {
+  const pending = await prisma.order.findMany({
+    where: {
+      paymentRef,
+      paymentStatus: "pending",
+      status: { in: ["pending", "pending_payment"] },
+    },
+    select: { id: true },
+  });
+  if (pending.length === 0) return;
+  await prisma.order.updateMany({
+    where: { id: { in: pending.map((order) => order.id) } },
+    data: { paymentStatus: "failed" },
+  });
+  await recordOrderEvents(
+    pending.map((order) => order.id),
+    { event: "payment_failed", fromStatus: "pending", toStatus: "failed", actorRole: "payment", note: paymentRef },
+  );
+}

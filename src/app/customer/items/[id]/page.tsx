@@ -1,0 +1,73 @@
+"use client";
+
+import { ShoppingCart } from "lucide-react";
+import { useParams, useRouter } from "next/navigation";
+import { VendorLine } from "@/components/customer/Cards";
+import { Button } from "@/components/ui/Button";
+import { EmptyState } from "@/components/ui/Primitives";
+import { api } from "@/lib/api";
+import { formatMoney } from "@/lib/format";
+import { isMsgKey, pickLocalized } from "@/lib/i18n";
+import { useApp, useQuery } from "@/lib/store";
+import type { Hotel, MenuItem } from "@/lib/types";
+
+export default function ItemDetailsPage() {
+  const params = useParams<{ id: string }>();
+  const router = useRouter();
+  const { refresh, locale, t } = useApp();
+  const { data: item, error } = useQuery<MenuItem>(`/api/menu/${params.id}`);
+  const { data: hotel } = useQuery<Hotel>(item ? `/api/hotels/${item.hotelId}` : null);
+
+  if (error) {
+    return (
+      <EmptyState
+        title={isMsgKey(error) ? t(error) : "Item missing"}
+        body={error === "city.blocked" ? t("city.blockedBody") : error}
+      />
+    );
+  }
+  if (!item) return <EmptyState title="Loading…" body="Fetching this dish from the database." />;
+
+  return (
+    <div className="-mx-4 -mt-4 lg:-mx-6">
+      <header className="flex items-center gap-3 px-4 py-4">
+        <button type="button" onClick={() => router.back()} className="grid h-10 w-10 place-items-center rounded-full border border-line" aria-label="Back">
+          ←
+        </button>
+        <h1 className="flex-1 text-center text-base font-semibold tracking-tight">{t("item.details")}</h1>
+        <span className="w-10" />
+      </header>
+      <div className="mx-auto grid max-w-4xl gap-8 px-4 pb-10 lg:grid-cols-[1.1fr_0.9fr] lg:items-start">
+        {item.image ? (
+          <img src={item.image} alt={item.name} className="aspect-[4/3] w-full rounded-lg object-cover" />
+        ) : (
+          <div className="grid aspect-[4/3] place-items-center rounded-lg bg-surface-muted">No photo</div>
+        )}
+        <div>
+          <h2 className="text-3xl font-semibold tracking-tight">{pickLocalized(locale, item.name, item.nameAm, item.nameOm)}</h2>
+          <p className="mt-2 text-2xl font-semibold">{formatMoney(item.price)}</p>
+          <p className="mt-3 text-sm text-muted">
+            {pickLocalized(locale, item.description, item.descriptionAm, item.descriptionOm)}
+          </p>
+          {hotel ? (
+            <div className="mt-4">
+              <VendorLine hotel={hotel} />
+            </div>
+          ) : null}
+          <Button
+            size="lg"
+            className="mt-8 w-full"
+            icon={ShoppingCart}
+            onClick={async () => {
+              await api("/api/cart", { method: "POST", body: JSON.stringify({ menuItemId: item.id, quantity: 1 }) });
+              await refresh();
+              router.push("/customer/cart");
+            }}
+          >
+            {t("item.addToCart")} • {formatMoney(item.price, "Br")}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
