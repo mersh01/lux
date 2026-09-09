@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { roomDto } from "@/lib/serializers";
 import { hotelActor } from "@/lib/hotelActor";
 import { assertPerm } from "@/lib/permissions";
+import { readRoomImages, writeRoomImage } from "@/lib/roomImage";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -32,7 +33,9 @@ export async function PATCH(request: Request, ctx: Ctx) {
         ...(typeof body.number === "string" ? { number: body.number } : {}),
       },
     });
-    return Response.json(roomDto(updated));
+    if (typeof body.image === "string") await writeRoomImage(updated.id, body.image);
+    const images = await readRoomImages([updated.id]);
+    return Response.json(roomDto({ ...updated, image: images.get(updated.id) }));
   } catch (error) {
     return catchRoute(error);
   }

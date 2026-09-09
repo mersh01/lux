@@ -188,6 +188,8 @@ export interface Room {
   status: RoomStatus;
   price: number;
   capacity: number;
+  image?: string;
+  bookedRanges?: { checkIn: string; checkOut: string }[];
 }
 
 export interface Booking {
@@ -195,6 +197,8 @@ export interface Booking {
   hotelId: string;
   roomId: string;
   roomNumber?: string;
+  roomType?: string;
+  roomImage?: string;
   guestName: string;
   guestPhone: string;
   checkIn: string;

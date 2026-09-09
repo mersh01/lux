@@ -21,17 +21,17 @@ export default function ItemDetailsPage() {
   if (error) {
     return (
       <EmptyState
-        title={isMsgKey(error) ? t(error) : "Item missing"}
+        title={isMsgKey(error) ? t(error) : t("item.missing")}
         body={error === "city.blocked" ? t("city.blockedBody") : error}
       />
     );
   }
-  if (!item) return <EmptyState title="Loading…" body="Fetching this dish from the database." />;
+  if (!item) return <EmptyState title={t("auth.loading")} body={t("item.loadingBody")} />;
 
   return (
     <div className="-mx-4 -mt-4 lg:-mx-6">
       <header className="flex items-center gap-3 px-4 py-4">
-        <button type="button" onClick={() => router.back()} className="grid h-10 w-10 place-items-center rounded-full border border-line" aria-label="Back">
+        <button type="button" onClick={() => router.back()} className="grid h-10 w-10 place-items-center rounded-full border border-line" aria-label={t("ui.back")}>
           ←
         </button>
         <h1 className="flex-1 text-center text-base font-semibold tracking-tight">{t("item.details")}</h1>

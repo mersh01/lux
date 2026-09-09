@@ -147,7 +147,7 @@ function MobileMoreSheet({
       </button>
       {open ? (
         <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label={t("nav.more")}>
-          <button type="button" className="absolute inset-0 bg-header/40" aria-label="Close" onClick={() => setOpen(false)} />
+          <button type="button" className="absolute inset-0 bg-header/40" aria-label={t("ui.close")} onClick={() => setOpen(false)} />
           <div className="absolute inset-x-0 bottom-0 rounded-t-lg border-t border-line bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-card">
             <p className="mb-3 text-sm font-semibold">{t("nav.more")}</p>
             <div className="grid gap-1">
@@ -193,6 +193,25 @@ function splitMobileNav(items: NavItem[]) {
   };
 }
 
+function profileHref(role?: Role) {
+  if (role === "delivery") return "/delivery/profile";
+  if (role === "customer") return "/customer/profile";
+  return "/";
+}
+
+function ProfileAvatar() {
+  const { user, t } = useApp();
+  return (
+    <Link
+      href={profileHref(user?.role)}
+      aria-label={t("nav.profile")}
+      className="grid h-9 w-9 place-items-center rounded-full hover:bg-white/10"
+    >
+      <Avatar name={user?.name} className="bg-white/10 text-header-ink" />
+    </Link>
+  );
+}
+
 export function AppHeader({
   title,
   subtitle,
@@ -206,13 +225,13 @@ export function AppHeader({
   brand?: boolean;
   onClear?: () => void;
 }) {
-  const { user } = useApp();
+  const { user, t } = useApp();
   return (
     <header className="border-b border-white/10 bg-header text-header-ink">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3.5 lg:px-6">
         <div className="flex min-w-0 items-center gap-2 sm:gap-3">
           {backHref ? (
-            <Link href={backHref} aria-label="Back" className="grid h-9 w-9 shrink-0 place-items-center rounded-full hover:bg-white/10">
+            <Link href={backHref} aria-label={t("ui.back")} className="grid h-9 w-9 shrink-0 place-items-center rounded-full hover:bg-white/10">
               <ArrowLeft size={20} strokeWidth={1.75} />
             </Link>
           ) : brand ? (
@@ -234,12 +253,13 @@ export function AppHeader({
           <LanguageSwitcher compact />
           <ThemeToggle />
           {onClear ? (
-            <button type="button" onClick={onClear} aria-label="Clear" className="grid h-9 w-9 place-items-center rounded-full hover:bg-white/10">
+            <button type="button" onClick={onClear} aria-label={t("ui.clear")} className="grid h-9 w-9 place-items-center rounded-full hover:bg-white/10">
               <Trash2 size={18} strokeWidth={1.75} />
             </button>
           ) : (
             <NotificationBell />
           )}
+          <ProfileAvatar />
         </div>
       </div>
     </header>
@@ -419,7 +439,6 @@ export function LocationLine() {
 }
 
 export function CustomerTopBar() {
-  const { user } = useApp();
   return (
     <header className="border-b border-white/10 bg-header text-header-ink">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3.5 lg:px-6">
@@ -431,7 +450,7 @@ export function CustomerTopBar() {
           <LanguageSwitcher compact />
           <ThemeToggle />
           <NotificationBell />
-          <Avatar name={user?.name} className="hidden bg-white/10 text-header-ink sm:inline-grid" />
+          <ProfileAvatar />
         </div>
       </div>
     </header>

@@ -49,25 +49,25 @@ export async function GET(request: Request) {
       : new Set<string>();
 
     const dishes = rankHits(q, dishesVisible, (item) => [
-      { text: item.name, weight: 1.2 },
-      { text: item.nameAm, weight: 1.2 },
-      { text: item.nameOm, weight: 1.2 },
-      { text: item.category, weight: 0.55 },
-      { text: item.hotel.name, weight: 0.45 },
-      { text: item.hotel.nameAm, weight: 0.45 },
-      { text: item.hotel.nameOm, weight: 0.45 },
-      { text: item.description, weight: 0.35 },
-      { text: item.descriptionAm, weight: 0.35 },
-      { text: item.descriptionOm, weight: 0.35 },
+      { text: item.name, weight: 1.2, role: "name" },
+      { text: item.nameAm, weight: 1.2, role: "name" },
+      { text: item.nameOm, weight: 1.2, role: "name" },
+      { text: item.category, weight: 0.55, role: "meta" },
+      { text: item.hotel.name, weight: 0.7, role: "name" },
+      { text: item.hotel.nameAm, weight: 0.7, role: "name" },
+      { text: item.hotel.nameOm, weight: 0.7, role: "name" },
+      { text: item.description, weight: 0.35, role: "meta" },
+      { text: item.descriptionAm, weight: 0.35, role: "meta" },
+      { text: item.descriptionOm, weight: 0.35, role: "meta" },
     ]);
     const nameMatched = rankHits(q, hotelsVisible, (hotel) => [
-      { text: hotel.name, weight: 1.2 },
-      { text: hotel.nameAm, weight: 1.2 },
-      { text: hotel.nameOm, weight: 1.2 },
-      { text: hotel.address, weight: 0.4 },
-      { text: hotel.description, weight: 0.35 },
-      { text: hotel.descriptionAm, weight: 0.35 },
-      { text: hotel.descriptionOm, weight: 0.35 },
+      { text: hotel.name, weight: 1.2, role: "name" },
+      { text: hotel.nameAm, weight: 1.2, role: "name" },
+      { text: hotel.nameOm, weight: 1.2, role: "name" },
+      { text: hotel.address, weight: 0.4, role: "meta" },
+      { text: hotel.description, weight: 0.35, role: "meta" },
+      { text: hotel.descriptionAm, weight: 0.35, role: "meta" },
+      { text: hotel.descriptionOm, weight: 0.35, role: "meta" },
     ]);
     const dishHotelIds = new Set(dishes.map((item) => item.hotelId));
     const related = hotelsVisible.filter((hotel) => dishHotelIds.has(hotel.id) || nameMatched.some((row) => row.id === hotel.id));

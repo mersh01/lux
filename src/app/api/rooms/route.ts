@@ -5,6 +5,8 @@ import { viewerPlace, visibleInCity } from "@/lib/placeFilter";
 import { listHotelId, requireHotelScope } from "@/lib/access";
 import { hotelActor } from "@/lib/hotelActor";
 import { assertPerm } from "@/lib/permissions";
+import { readRoomImages, writeRoomImage } from "@/lib/roomImage";
+import { todayStamp } from "@/lib/roomAvailability";
 
 export async function GET(request: Request) {
   try {
@@ -18,16 +20,33 @@ export async function GET(request: Request) {
       });
       const viewer = await viewerPlace(session.id);
       if (!hotel || !visibleInCity(viewer, hotel)) return Response.json([]);
-      const rooms = await prisma.room.findMany({ where: { hotelId: hotelIdParam }, orderBy: { number: "asc" } });
-      return Response.json(rooms.map(roomDto));
+      const rooms = await prisma.room.findMany({
+        where: { hotelId: hotelIdParam },
+        include: {
+          bookings: {
+            where: { status: { in: ["confirmed", "checked-in"] }, checkOut: { gte: todayStamp() } },
+            select: { checkIn: true, checkOut: true },
+          },
+        },
+        orderBy: { number: "asc" },
+      });
+      const images = await readRoomImages(rooms.map((room) => room.id));
+      return Response.json(rooms.map((room) => roomDto({ ...room, image: images.get(room.id) })));
     }
     const hotelId = await listHotelId(session, hotelIdParam);
     if (hotelId === null) return Response.json([]);
     const rooms = await prisma.room.findMany({
       where: hotelId ? { hotelId } : {},
+      include: {
+        bookings: {
+          where: { status: { in: ["confirmed", "checked-in"] }, checkOut: { gte: todayStamp() } },
+          select: { checkIn: true, checkOut: true },
+        },
+      },
       orderBy: { number: "asc" },
     });
-    return Response.json(rooms.map(roomDto));
+    const images = await readRoomImages(rooms.map((room) => room.id));
+    return Response.json(rooms.map((room) => roomDto({ ...room, image: images.get(room.id) })));
   } catch (error) {
     return catchRoute(error);
   }
@@ -44,6 +63,7 @@ export async function POST(request: Request) {
       type?: string;
       price?: number;
       capacity?: number;
+      image?: string;
       hotelId?: string;
     };
     const target = session.role === "admin" && body.hotelId ? body.hotelId : hotelId;
@@ -60,7 +80,8 @@ export async function POST(request: Request) {
         capacity: Number(body.capacity ?? 2),
       },
     });
-    return Response.json(roomDto(room));
+    if (body.image?.trim()) await writeRoomImage(room.id, body.image.trim());
+    return Response.json(roomDto({ ...room, image: body.image?.trim() || "" }));
   } catch (error) {
     return catchRoute(error);
   }

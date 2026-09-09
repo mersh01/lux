@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownAZ, ArrowUpAZ } from "lucide-react";
+import { ArrowDown, ArrowUp } from "lucide-react";
 import { useApp } from "@/lib/store";
 
 export type RestaurantSort = "famous" | "distance" | "rating";
@@ -22,30 +22,32 @@ export function SortBar({
     { id: "distance", label: t("sort.distance") },
     { id: "rating", label: t("sort.rating") },
   ];
+  const Arrow = dir === "desc" ? ArrowDown : ArrowUp;
+  const dirLabel = dir === "desc" ? t("sort.desc") : t("sort.asc");
+
   return (
-    <div className="mt-4 flex flex-wrap items-center gap-2">
-      <span className="text-sm font-medium text-muted">{t("sort.label")}</span>
-      {options.map((option) => (
-        <button
-          key={option.id}
-          type="button"
-          onClick={() => onSort(option.id)}
-          className={`h-9 rounded-md px-3 text-sm ${
-            sort === option.id ? "bg-primary text-primary-ink" : "bg-surface border border-line"
-          }`}
-        >
-          {option.label}
-        </button>
-      ))}
-      <button
-        type="button"
-        onClick={onDir}
-        className="inline-flex h-9 items-center gap-1 rounded-md border border-line bg-surface px-3 text-sm"
-        aria-label={dir === "desc" ? t("sort.desc") : t("sort.asc")}
-      >
-        {dir === "desc" ? <ArrowDownAZ size={16} /> : <ArrowUpAZ size={16} />}
-        {dir === "desc" ? t("sort.desc") : t("sort.asc")}
-      </button>
+    <div className="no-scrollbar mt-3 flex flex-nowrap items-center gap-1.5 overflow-x-auto">
+      <span className="shrink-0 text-sm font-medium text-muted">{t("sort.label")}</span>
+      {options.map((option) => {
+        const active = sort === option.id;
+        return (
+          <button
+            key={option.id}
+            type="button"
+            onClick={() => {
+              if (active) onDir();
+              else onSort(option.id);
+            }}
+            className={`inline-flex h-8 shrink-0 items-center gap-1 rounded-md px-2.5 text-sm ${
+              active ? "bg-primary text-primary-ink" : "border border-line bg-surface"
+            }`}
+            aria-label={`${option.label}, ${dirLabel}`}
+          >
+            <Arrow size={14} strokeWidth={2} />
+            {option.label}
+          </button>
+        );
+      })}
     </div>
   );
 }

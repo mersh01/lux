@@ -5,6 +5,7 @@ import { AppHeader } from "@/components/layout/AppShell";
 import { Button } from "@/components/ui/Button";
 import { Card, EmptyState, Skeleton, StatusBadge } from "@/components/ui/Primitives";
 import { formatMoney } from "@/lib/format";
+import type { MsgKey } from "@/lib/i18n";
 import { useApp, useQuery } from "@/lib/store";
 import type { Booking } from "@/lib/types";
 
@@ -35,19 +36,32 @@ export default function CustomerBookingsPage() {
       ) : (
         <div className="grid gap-3 md:grid-cols-2">
           {bookings.map((booking) => (
-            <Card key={booking.id}>
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="font-semibold tracking-tight">
-                    {t("nav.rooms")} {booking.roomNumber}
-                  </p>
-                  <p className="mt-1 text-sm text-muted">
-                    {booking.checkIn} → {booking.checkOut} · {booking.nights} {t("book.checkOut").toLowerCase()}
-                  </p>
+            <Card key={booking.id} padded={false}>
+              {booking.roomImage ? (
+                <img src={booking.roomImage} alt="" className="h-40 w-full object-cover" />
+              ) : (
+                <div className="grid h-24 place-items-center bg-surface-muted text-sm text-muted">{t("hotel.photo")}</div>
+              )}
+              <div className="p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="font-semibold tracking-tight">
+                      {booking.roomType || t("nav.rooms")} {booking.roomNumber ? `· ${booking.roomNumber}` : ""}
+                    </p>
+                    <p className="mt-1 text-sm text-muted">
+                      {booking.checkIn} → {booking.checkOut} · {t("book.nights", { n: booking.nights })}
+                    </p>
+                  </div>
+                  <StatusBadge status={booking.status} />
                 </div>
-                <StatusBadge status={booking.status} />
+                <p className="mt-3 text-sm font-semibold">{formatMoney(booking.total)}</p>
+                <p className="mt-1 text-sm">
+                  {booking.paymentMethod === "cash"
+                    ? t("book.payHotel")
+                    : t(`pay.${booking.paymentMethod ?? "cash"}` as MsgKey)}{" "}
+                  · {t(`pay.${booking.paymentStatus ?? "unpaid"}` as MsgKey)}
+                </p>
               </div>
-              <p className="mt-3 text-sm font-semibold">{formatMoney(booking.total)}</p>
             </Card>
           ))}
         </div>

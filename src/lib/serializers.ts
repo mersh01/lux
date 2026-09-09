@@ -250,6 +250,9 @@ export function roomDto(room: {
   status: string;
   price: number;
   capacity: number;
+  image?: string | null;
+  bookings?: { checkIn: string; checkOut: string }[];
+  bookedRanges?: { checkIn: string; checkOut: string }[];
 }): Room {
   return {
     id: room.id,
@@ -259,6 +262,8 @@ export function roomDto(room: {
     status: room.status as Room["status"],
     price: room.price,
     capacity: room.capacity,
+    image: room.image || "",
+    bookedRanges: room.bookedRanges ?? room.bookings ?? [],
   };
 }
 
@@ -276,7 +281,7 @@ export function bookingDto(booking: {
   total: number;
   paymentMethod?: string;
   paymentStatus?: string;
-  room?: { number: string };
+  room?: { number: string; type?: string; image?: string | null };
 }): Booking {
   return {
     id: booking.id,
@@ -284,6 +289,8 @@ export function bookingDto(booking: {
     roomId: booking.roomId,
     customerId: booking.customerId ?? undefined,
     roomNumber: booking.room?.number,
+    roomType: booking.room?.type,
+    roomImage: booking.room?.image || "",
     guestName: booking.guestName,
     guestPhone: booking.guestPhone,
     checkIn: booking.checkIn,

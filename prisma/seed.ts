@@ -16,6 +16,12 @@ const IMG = {
   stew: "https://images.unsplash.com/photo-1547592180-85f173990554?w=800&q=80",
   injera: "https://images.unsplash.com/photo-1565958011703-44f9829ba187?w=800&q=80",
   doro: "https://images.unsplash.com/photo-1574484284002-952d92456975?w=800&q=80",
+  deluxe: "https://images.unsplash.com/photo-1611892440504-42a792e24d32?w=1200&q=80",
+  twin: "https://images.unsplash.com/photo-1590490360182-c33d57733427?w=1200&q=80",
+  suite: "https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?w=1200&q=80",
+  garden: "https://images.unsplash.com/photo-1578683010236-d716f9a3f461?w=1200&q=80",
+  family: "https://images.unsplash.com/photo-1566665797739-1674de7a421a?w=1200&q=80",
+  single: "https://images.unsplash.com/photo-1631049307264-da0ec9d70304?w=1200&q=80",
 };
 
 type Role = "admin" | "hotel_owner" | "hotel_staff" | "customer" | "delivery";
@@ -119,13 +125,16 @@ async function upsertDish(
 
 async function upsertRoom(
   hotelId: string,
-  room: { number: string; type: string; status: string; price: number; capacity: number },
+  room: { number: string; type: string; status: string; price: number; capacity: number; image: string },
 ) {
-  return prisma.room.upsert({
+  const { image, ...fields } = room;
+  const saved = await prisma.room.upsert({
     where: { hotelId_number: { hotelId, number: room.number } },
-    create: { hotelId, ...room },
+    create: { hotelId, ...fields },
     update: { type: room.type, status: room.status, price: room.price, capacity: room.capacity },
   });
+  await prisma.$executeRaw`UPDATE "Room" SET image = ${image} WHERE id = ${saved.id}`;
+  return saved;
 }
 
 async function main() {
@@ -435,6 +444,7 @@ async function main() {
     status: "available",
     price: 1800,
     capacity: 2,
+    image: IMG.deluxe,
   });
   await upsertRoom(teachers.id, {
     number: "102",
@@ -442,6 +452,7 @@ async function main() {
     status: "occupied",
     price: 1500,
     capacity: 2,
+    image: IMG.twin,
   });
   await upsertRoom(teachers.id, {
     number: "201",
@@ -449,6 +460,7 @@ async function main() {
     status: "cleaning",
     price: 2800,
     capacity: 3,
+    image: IMG.suite,
   });
   await upsertRoom(boleGarden.id, {
     number: "1",
@@ -456,6 +468,7 @@ async function main() {
     status: "available",
     price: 2200,
     capacity: 2,
+    image: IMG.garden,
   });
   await upsertRoom(boleGarden.id, {
     number: "2",
@@ -463,6 +476,7 @@ async function main() {
     status: "available",
     price: 3200,
     capacity: 4,
+    image: IMG.family,
   });
   await upsertRoom(boleGarden.id, {
     number: "3",
@@ -470,6 +484,7 @@ async function main() {
     status: "maintenance",
     price: 1100,
     capacity: 1,
+    image: IMG.single,
   });
 
   const tibs = savedDishes.find((d) => d.name === "Tibs firfir")!;

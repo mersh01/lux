@@ -101,8 +101,8 @@ function WelcomeInner() {
           <h2 className="mb-6 text-2xl font-semibold tracking-tight md:hidden">{t("auth.tagline")}</h2>
         {needsSetup ? (
           <Card>
-            <h2 className="text-lg font-semibold tracking-tight">Create the first admin</h2>
-            <p className="mt-1 text-sm text-muted">The database is empty. This account manages hotels and staff.</p>
+            <h2 className="text-lg font-semibold tracking-tight">{t("auth.createAdmin")}</h2>
+            <p className="mt-1 text-sm text-muted">{t("auth.createAdminBody")}</p>
             <form
               className="mt-4 space-y-3"
               onSubmit={(event) => {
@@ -110,12 +110,12 @@ function WelcomeInner() {
                 void onSetup(new FormData(event.currentTarget));
               }}
             >
-              <Field name="name" label="Full name" required />
-              <Field name="email" type="email" label="Email" required />
-              <Field name="password" type="password" label="Password" minLength={8} required />
+              <Field name="name" label={t("auth.fullName")} required />
+              <Field name="email" type="email" label={t("profile.email")} required />
+              <Field name="password" type="password" label={t("auth.password")} minLength={8} required />
               <FormError message={error} />
               <Button className="w-full" disabled={busy}>
-                {busy ? "Creating…" : "Create admin"}
+                {busy ? t("auth.creating") : t("auth.createAdminCta")}
               </Button>
             </form>
           </Card>

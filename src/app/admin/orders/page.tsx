@@ -33,11 +33,11 @@ export default function AdminOrdersPage() {
   return (
     <>
       <div className="-mx-4 -mt-4 mb-4 lg:-mx-6">
-        <AppHeader title="All orders" />
+        <AppHeader title={t("admin.allOrders")} />
       </div>
       {error ? <p className="mb-3 text-sm text-badge">{error}</p> : null}
       {!orders?.length ? (
-        <EmptyState title="No orders" body="Orders appear after a customer checkout writes to the database." />
+        <EmptyState title={t("admin.noOrders")} body={t("admin.noOrdersBody")} />
       ) : (
         <>
           <div className="grid gap-3 lg:hidden">
@@ -55,7 +55,9 @@ export default function AdminOrdersPage() {
                 <p className="mt-1 text-xs font-semibold uppercase tracking-wide text-muted">
                   {order.paymentMethod} · {order.paymentStatus}
                 </p>
-                <p className="mt-1 text-sm text-muted">{order.riderName ? `Rider · ${order.riderName}` : "No rider"}</p>
+                <p className="mt-1 text-sm text-muted">
+                  {order.riderName ? t("hotel.rider", { name: order.riderName }) : t("admin.noRider")}
+                </p>
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                   <span className="font-semibold">{formatMoney(order.total)}</span>
                   {order.paymentStatus === "paid" ? (

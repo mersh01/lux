@@ -4,24 +4,11 @@ import { bookingDto, hotelIdFor } from "@/lib/serializers";
 import { hotelAudience, notifyUsers } from "@/lib/notify";
 import { viewerPlace, visibleInCity } from "@/lib/placeFilter";
 import { listHotelId } from "@/lib/access";
-import { isPaymentMethod } from "@/lib/payment";
+import { isCash, isPaymentMethod } from "@/lib/payment";
 import { hotelActor } from "@/lib/hotelActor";
 import { assertPerm } from "@/lib/permissions";
-
-function nightsBetween(checkIn: string, checkOut: string) {
-  const start = Date.parse(`${checkIn}T00:00:00`);
-  const end = Date.parse(`${checkOut}T00:00:00`);
-  if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return 0;
-  return Math.round((end - start) / (1000 * 60 * 60 * 24));
-}
-
-function todayStamp() {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, "0");
-  const d = String(now.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
-}
+import { readRoomImages } from "@/lib/roomImage";
+import { nightsBetween, stayIsOpen, todayStamp } from "@/lib/roomAvailability";
 
 export async function GET(request: Request) {
   try {
@@ -30,19 +17,25 @@ export async function GET(request: Request) {
     if (session.role === "customer") {
       const bookings = await prisma.booking.findMany({
         where: { customerId: session.id, ...(hotelIdParam ? { hotelId: hotelIdParam } : {}) },
-        include: { room: { select: { number: true } } },
+        include: { room: { select: { number: true, type: true } } },
         orderBy: { createdAt: "desc" },
       });
-      return Response.json(bookings.map(bookingDto));
+      const images = await readRoomImages(bookings.map((booking) => booking.roomId));
+      return Response.json(
+        bookings.map((booking) => bookingDto({ ...booking, room: { ...booking.room, image: images.get(booking.roomId) } })),
+      );
     }
     const hotelId = await listHotelId(session, hotelIdParam);
     if (hotelId === null) return Response.json([]);
     const bookings = await prisma.booking.findMany({
       where: hotelId ? { hotelId } : {},
-      include: { room: { select: { number: true } } },
+      include: { room: { select: { number: true, type: true } } },
       orderBy: { createdAt: "desc" },
     });
-    return Response.json(bookings.map(bookingDto));
+    const images = await readRoomImages(bookings.map((booking) => booking.roomId));
+    return Response.json(
+      bookings.map((booking) => bookingDto({ ...booking, room: { ...booking.room, image: images.get(booking.roomId) } })),
+    );
   } catch (error) {
     return catchRoute(error);
   }
@@ -83,18 +76,17 @@ export async function POST(request: Request) {
       const hotelId = session.role === "admin" ? room.hotelId : actor?.assignedHotelId ?? (await hotelIdFor(session.id, session.hotelId));
       if (!hotelId || hotelId !== room.hotelId) return jsonError("This record belongs to another hotel", 403);
     }
-    if (room.status === "maintenance" || room.status === "cleaning") {
-      return jsonError("That room is not available", 400);
+    if (room.status === "maintenance") {
+      return jsonError("book.closed", 400);
     }
-    const overlap = await prisma.booking.findFirst({
+    const taken = await prisma.booking.findMany({
       where: {
         roomId: room.id,
         status: { in: ["confirmed", "checked-in"] },
-        checkIn: { lt: body.checkOut },
-        checkOut: { gt: body.checkIn },
       },
+      select: { checkIn: true, checkOut: true },
     });
-    if (overlap) return jsonError("book.overlap", 400);
+    if (!stayIsOpen(body.checkIn, body.checkOut, taken)) return jsonError("book.overlap", 400);
     const user = await prisma.user.findUnique({ where: { id: session.id } });
     const method = isPaymentMethod(body.paymentMethod) ? body.paymentMethod : "cash";
     const booking = await prisma.booking.create({
@@ -110,17 +102,18 @@ export async function POST(request: Request) {
         total: nights * room.price,
         status: "confirmed",
         paymentMethod: method,
-        paymentStatus: "unpaid",
+        paymentStatus: isCash(method) ? "unpaid" : "pending",
       },
-      include: { room: { select: { number: true } } },
+      include: { room: { select: { number: true, type: true } } },
     });
+    const images = await readRoomImages([booking.roomId]);
     await notifyUsers(await hotelAudience(room.hotelId), {
       key: "notify.booking",
       params: { name: booking.guestName, room: booking.room.number },
       href: "/hotel/rooms",
       kind: "booking",
     });
-    return Response.json(bookingDto(booking));
+    return Response.json(bookingDto({ ...booking, room: { ...booking.room, image: images.get(booking.roomId) } }));
   } catch (error) {
     return catchRoute(error);
   }
