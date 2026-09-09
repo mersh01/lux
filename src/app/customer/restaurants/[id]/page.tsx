@@ -69,10 +69,10 @@ export default function RestaurantPage() {
           <img
             src={hotel.image}
             alt={pickLocalized(locale, hotel.name, hotel.nameAm, hotel.nameOm)}
-            className="h-52 w-full object-cover md:h-72"
+            className="h-40 w-full object-cover sm:h-52 md:h-64 lg:h-72"
           />
         ) : (
-          <div className="grid h-52 place-items-center bg-surface-muted md:h-72">No photo</div>
+          <div className="grid h-40 place-items-center bg-surface-muted sm:h-52 md:h-64 lg:h-72">No photo</div>
         )}
         <Link
           href="/customer"
@@ -166,7 +166,8 @@ export default function RestaurantPage() {
       {cartCount > 0 ? (
         <Link
           href="/customer/cart"
-          className="fixed bottom-24 right-4 z-10 grid h-14 w-14 place-items-center rounded-md bg-header text-header-ink shadow-card lg:bottom-8"
+          className="fixed right-4 z-10 grid h-12 w-12 place-items-center rounded-md bg-header text-header-ink shadow-card sm:h-14 sm:w-14"
+          style={{ bottom: "calc(1.25rem + env(safe-area-inset-bottom))" }}
           aria-label="Open cart"
         >
           <span className="relative">

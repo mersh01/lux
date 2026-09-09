@@ -9,7 +9,7 @@ export function Field({
   ...props
 }: InputHTMLAttributes<HTMLInputElement> & { label: string }) {
   return (
-    <label className="block text-sm font-medium text-ink">
+    <label className="block min-w-0 text-sm font-medium text-ink">
       {label}
       <input className={fieldClass} {...props} />
     </label>
@@ -22,7 +22,7 @@ export function SelectField({
   ...props
 }: SelectHTMLAttributes<HTMLSelectElement> & { label: string }) {
   return (
-    <label className="block text-sm font-medium text-ink">
+    <label className="block min-w-0 text-sm font-medium text-ink">
       {label}
       <select className={fieldClass} {...props}>
         {children}
@@ -36,7 +36,7 @@ export function TextAreaField({
   ...props
 }: TextareaHTMLAttributes<HTMLTextAreaElement> & { label: string }) {
   return (
-    <label className="block text-sm font-medium text-ink">
+    <label className="block min-w-0 text-sm font-medium text-ink">
       {label}
       <textarea className={`${fieldClass} h-24 py-2`} {...props} />
     </label>

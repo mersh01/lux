@@ -54,8 +54,18 @@ export default function HotelDashboardPage() {
               </>
             ) : null}
           </div>
-          {user && (hasPerm(user, "staff", "read") || hasPerm(user, "tables", "read")) ? (
-            <p className="mt-4 flex flex-wrap gap-4 text-sm">
+          {user && (hasPerm(user, "menu", "read") || hasPerm(user, "staff", "read") || hasPerm(user, "tables", "read") || hasPerm(user, "rooms", "read")) ? (
+            <p className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-sm">
+              {hasPerm(user, "menu", "read") ? (
+                <Link href="/hotel/menu" className="font-semibold text-primary">
+                  {t("nav.menu")}
+                </Link>
+              ) : null}
+              {hasPerm(user, "rooms", "read") ? (
+                <Link href="/hotel/rooms" className="font-semibold text-primary">
+                  {t("nav.rooms")}
+                </Link>
+              ) : null}
               {hasPerm(user, "staff", "read") ? (
                 <Link href="/hotel/staff" className="font-semibold text-primary">
                   {t("hotel.teamRoster")}
@@ -77,7 +87,7 @@ export default function HotelDashboardPage() {
               <ul className="mt-3 space-y-3">
                 {(stats?.recentOrders ?? []).map((order) => (
                   <li key={order.id} className="flex items-center justify-between gap-3 text-sm">
-                    <span>
+                    <span className="min-w-0 truncate">
                       #{order.number} · {pickLocalized(locale, order.items[0]?.name ?? "", order.items[0]?.nameAm, order.items[0]?.nameOm)}
                     </span>
                     <StatusBadge status={order.status} />
@@ -116,7 +126,7 @@ function HotelProfile({ hotel, onSaved }: { hotel: Hotel; onSaved: () => Promise
 
   return (
     <Card className="mt-4">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-bold">{t("hotel.editPlace")}</h2>
         <Button type="button" size="sm" variant="secondary" onClick={() => setOpen((value) => !value)}>
           {open ? t("hotel.closeForm") : t("hotel.edit")}

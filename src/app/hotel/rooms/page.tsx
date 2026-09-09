@@ -33,7 +33,7 @@ export default function HotelRoomsPage() {
         <Card className="mb-6">
           <h2 className="font-bold">{t("hotel.addRoom")}</h2>
           <form
-            className="mt-3 grid gap-3 md:grid-cols-4"
+            className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
             onSubmit={async (event) => {
               event.preventDefault();
               const formEl = event.currentTarget;
@@ -60,8 +60,8 @@ export default function HotelRoomsPage() {
             <Field name="type" label="Type" defaultValue="Deluxe" required />
             <Field name="price" type="number" step="0.01" label="Nightly rate" required />
             <Field name="capacity" type="number" label="Guests" defaultValue="2" required />
-            {error ? <p className="text-sm text-badge md:col-span-4">{error}</p> : null}
-            <Button className="md:col-span-4">{t("hotel.saveChanges")}</Button>
+            {error ? <p className="text-sm text-badge sm:col-span-2 lg:col-span-4">{error}</p> : null}
+            <Button className="sm:col-span-2 lg:col-span-4">{t("hotel.saveChanges")}</Button>
           </form>
         </Card>
       ) : null}

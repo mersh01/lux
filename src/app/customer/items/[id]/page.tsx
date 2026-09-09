@@ -44,8 +44,8 @@ export default function ItemDetailsPage() {
           <div className="grid aspect-[4/3] place-items-center rounded-lg bg-surface-muted">No photo</div>
         )}
         <div>
-          <h2 className="text-3xl font-semibold tracking-tight">{pickLocalized(locale, item.name, item.nameAm, item.nameOm)}</h2>
-          <p className="mt-2 text-2xl font-semibold">{formatMoney(item.price)}</p>
+          <h2 className="text-2xl font-semibold tracking-tight md:text-3xl">{pickLocalized(locale, item.name, item.nameAm, item.nameOm)}</h2>
+          <p className="mt-2 text-xl font-semibold md:text-2xl">{formatMoney(item.price)}</p>
           <p className="mt-3 text-sm text-muted">
             {pickLocalized(locale, item.description, item.descriptionAm, item.descriptionOm)}
           </p>

@@ -23,6 +23,6 @@ export function Container({
   variant?: Variant;
 }) {
   return (
-    <div className={`${variants[variant]} ${padded ? "p-4 md:p-5" : ""} ${className}`}>{children}</div>
+    <div className={`min-w-0 ${variants[variant]} ${padded ? "p-3 sm:p-4 md:p-5" : ""} ${className}`}>{children}</div>
   );
 }

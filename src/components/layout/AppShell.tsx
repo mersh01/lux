@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect } from "react";
+import { Suspense, useEffect, useState } from "react";
 import {
   ArrowLeft,
   Bike,
@@ -14,12 +14,14 @@ import {
   LayoutDashboard,
   Megaphone,
   Moon,
+  MoreHorizontal,
   Settings,
   ShoppingCart,
   Sun,
   Trash2,
   UserRound,
   Users,
+  Utensils,
   UtensilsCrossed,
   Wallet,
 } from "lucide-react";
@@ -68,8 +70,8 @@ function navFor(
       { href: "/hotel", label: t("nav.dashboard"), icon: LayoutDashboard, mobile: true },
       { href: "/hotel/orders", label: t("nav.orders"), icon: ClipboardList, badge: badgeLabel(activeOrders), mobile: true },
       { href: "/hotel/orders?view=kitchen", label: t("nav.kitchen"), icon: UtensilsCrossed, mobile: true },
-      { href: "/hotel/menu", label: t("nav.menu"), icon: UtensilsCrossed },
-      { href: "/hotel/rooms", label: t("nav.rooms"), icon: Hotel, mobile: true },
+      { href: "/hotel/menu", label: t("nav.menu"), icon: Utensils, mobile: true },
+      { href: "/hotel/rooms", label: t("nav.rooms"), icon: Hotel },
       { href: "/hotel/tables", label: t("nav.tables"), icon: ClipboardList },
       { href: "/hotel/staff", label: t("nav.staff"), icon: Users },
     ].filter((item) => canSeeHotelNav({ role, staffRole: user?.staffRole, permissions: user?.permissions }, item.href));
@@ -118,6 +120,79 @@ function ThemeToggle() {
   );
 }
 
+function MobileMoreSheet({
+  items,
+  pathname,
+  search,
+}: {
+  items: NavItem[];
+  pathname: string;
+  search: string;
+}) {
+  const { t } = useApp();
+  const [open, setOpen] = useState(false);
+  const extraActive = items.some((item) => isActive(pathname, item.href, search));
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className={`relative flex min-w-0 flex-col items-center gap-1 px-0.5 py-2 text-[11px] font-medium ${
+          extraActive ? "text-primary" : "text-muted"
+        }`}
+      >
+        <MoreHorizontal size={22} strokeWidth={1.75} />
+        <span className="w-full truncate text-center">{t("nav.more")}</span>
+      </button>
+      {open ? (
+        <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label={t("nav.more")}>
+          <button type="button" className="absolute inset-0 bg-header/40" aria-label="Close" onClick={() => setOpen(false)} />
+          <div className="absolute inset-x-0 bottom-0 rounded-t-lg border-t border-line bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-card">
+            <p className="mb-3 text-sm font-semibold">{t("nav.more")}</p>
+            <div className="grid gap-1">
+              {items.map((item) => {
+                const Icon = item.icon;
+                const active = isActive(pathname, item.href, search);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => setOpen(false)}
+                    className={`flex items-center gap-3 rounded-md px-3 py-3 text-sm font-medium ${
+                      active ? "bg-primary-soft text-primary" : "text-ink hover:bg-surface-muted"
+                    }`}
+                  >
+                    <Icon size={18} strokeWidth={1.75} />
+                    <span className="flex-1">{item.label}</span>
+                    {item.badge ? (
+                      <span className="rounded-pill bg-primary px-1.5 text-[10px] font-bold text-primary-ink">
+                        {item.badge}
+                      </span>
+                    ) : null}
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+function splitMobileNav(items: NavItem[]) {
+  const extras = items.filter((item) => !item.mobile && item.href !== "/customer/cart");
+  const primaries = items.filter((item) => item.mobile);
+  if (extras.length === 0 && primaries.length <= 5) {
+    return { mobileItems: primaries, moreItems: [] as NavItem[] };
+  }
+  return {
+    mobileItems: primaries.slice(0, 4),
+    moreItems: [...primaries.slice(4), ...extras],
+  };
+}
+
 export function AppHeader({
   title,
   subtitle,
@@ -134,10 +209,10 @@ export function AppHeader({
   const { user } = useApp();
   return (
     <header className="border-b border-white/10 bg-header text-header-ink">
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3.5 lg:px-6">
-        <div className="flex min-w-0 items-center gap-3">
+      <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3.5 lg:px-6">
+        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
           {backHref ? (
-            <Link href={backHref} aria-label="Back" className="grid h-9 w-9 place-items-center rounded-full hover:bg-white/10">
+            <Link href={backHref} aria-label="Back" className="grid h-9 w-9 shrink-0 place-items-center rounded-full hover:bg-white/10">
               <ArrowLeft size={20} strokeWidth={1.75} />
             </Link>
           ) : brand ? (
@@ -149,12 +224,12 @@ export function AppHeader({
             ) : (
               <>
                 <h1 className="truncate text-base font-semibold tracking-tight">{title}</h1>
-                {subtitle ? <p className="truncate text-xs text-header-ink/65">{subtitle}</p> : null}
+                {subtitle ? <p className="hidden truncate text-xs text-header-ink/65 sm:block">{subtitle}</p> : null}
               </>
             )}
           </div>
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1">
           <RoleSwitcher compact />
           <LanguageSwitcher compact />
           <ThemeToggle />
@@ -205,11 +280,12 @@ function AppShellFrame({
   const hideChrome = hideNav || /\/(restaurants|items|checkout|q)(\/|$)/.test(pathname);
   const items = user ? navFor(user.role, cartCount, activeOrderCount, t, user) : [];
   const desktopItems = items.filter((item) => item.href !== "/customer/cart" || user?.role === "customer");
-  const mobileItems = items.filter((item) => item.mobile).slice(0, 5);
+  const { mobileItems, moreItems } = splitMobileNav(items);
+  const tabCount = mobileItems.length + (moreItems.length ? 1 : 0);
 
   return (
-    <div className="min-h-dvh bg-bg text-ink">
-      <div className={`lg:grid ${hideChrome ? "" : "lg:grid-cols-[248px_1fr]"}`}>
+    <div className="min-h-dvh overflow-x-clip bg-bg text-ink">
+      <div className={`lg:grid ${hideChrome ? "" : "lg:grid-cols-[220px_minmax(0,1fr)] xl:grid-cols-[248px_minmax(0,1fr)]"}`}>
         {!hideChrome && user ? (
           <aside className="hidden lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:bg-nav lg:text-nav-ink">
             <div className="px-5 py-6">
@@ -220,7 +296,7 @@ function AppShellFrame({
                 <RoleSwitcher />
               </div>
             </div>
-            <nav className="flex flex-1 flex-col gap-0.5 px-3">
+            <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-3">
               {desktopItems.map((item) => {
                 const Icon = item.icon;
                 const active = isActive(pathname, item.href, search);
@@ -249,14 +325,21 @@ function AppShellFrame({
           </aside>
         ) : null}
 
-        <div className="flex min-h-dvh flex-col">
+        <div className="flex min-h-dvh min-w-0 flex-col">
           {header}
-          <main className={`mx-auto w-full max-w-6xl flex-1 px-4 py-5 lg:px-6 ${hideChrome ? "pb-8" : "pb-24 lg:pb-10"}`}>
+          <main
+            className={`mx-auto w-full min-w-0 max-w-6xl flex-1 px-4 py-4 lg:px-6 lg:py-5 ${
+              hideChrome ? "pb-8" : "pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-10"
+            }`}
+          >
             <div className="lux-fade">{children}</div>
           </main>
           {!hideChrome && user ? (
-            <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface/95 backdrop-blur lg:hidden">
-              <div className="mx-auto grid max-w-lg" style={{ gridTemplateColumns: `repeat(${Math.max(mobileItems.length, 1)}, minmax(0, 1fr))` }}>
+            <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
+              <div
+                className="mx-auto grid max-w-lg"
+                style={{ gridTemplateColumns: `repeat(${Math.max(tabCount, 1)}, minmax(0, 1fr))` }}
+              >
                 {mobileItems.map((item) => {
                   const Icon = item.icon;
                   const active = isActive(pathname, item.href, search);
@@ -264,7 +347,7 @@ function AppShellFrame({
                     <Link
                       key={item.href}
                       href={item.href}
-                      className={`relative flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium ${
+                      className={`relative flex min-w-0 flex-col items-center gap-1 px-0.5 py-2 text-[11px] font-medium ${
                         active ? "text-primary" : "text-muted"
                       }`}
                     >
@@ -272,17 +355,19 @@ function AppShellFrame({
                         <Icon size={22} strokeWidth={1.75} />
                         <Badge value={item.badge} />
                       </span>
-                      {item.label}
+                      <span className="w-full truncate text-center">{item.label}</span>
                     </Link>
                   );
                 })}
+                {moreItems.length ? <MobileMoreSheet items={moreItems} pathname={pathname} search={search} /> : null}
               </div>
             </nav>
           ) : null}
           {!hideChrome && user?.role === "customer" && cartCount > 0 && !pathname.startsWith("/customer/cart") ? (
             <Link
               href="/customer/cart"
-              className="fixed bottom-24 right-4 z-20 inline-flex h-12 items-center gap-2 rounded-md bg-header px-4 text-sm font-semibold text-header-ink shadow-card lg:hidden"
+              className="fixed right-3 z-20 inline-flex h-11 items-center gap-2 rounded-md bg-header px-3 text-sm font-semibold text-header-ink shadow-card sm:right-4 lg:hidden"
+              style={{ bottom: "calc(5.25rem + env(safe-area-inset-bottom))" }}
             >
               <ShoppingCart size={18} strokeWidth={1.75} />
               {t("nav.cart")}
@@ -325,7 +410,7 @@ export function LocationLine() {
   const area = placeLabel || user?.address?.split(",").slice(0, 2).join(", ").trim();
   return (
     <button type="button" onClick={() => void requestLocation()} className="min-w-0 text-left">
-      <p className="text-[11px] uppercase tracking-[0.12em] text-header-ink/55">{t("home.deliveringTo")}</p>
+      <p className="hidden text-[11px] uppercase tracking-[0.12em] text-header-ink/55 sm:block">{t("home.deliveringTo")}</p>
       <p className="truncate text-sm font-medium">
         {locating && !placeLabel ? t("home.locating") : area || t("address.unset")}
       </p>
@@ -337,16 +422,16 @@ export function CustomerTopBar() {
   const { user } = useApp();
   return (
     <header className="border-b border-white/10 bg-header text-header-ink">
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3.5 lg:px-6">
-        <div className="flex min-w-0 items-center gap-3">
+      <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3.5 lg:px-6">
+        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
           <Logo href="/customer" light />
           <LocationLine />
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1">
           <LanguageSwitcher compact />
           <ThemeToggle />
           <NotificationBell />
-          <Avatar name={user?.name} className="bg-white/10 text-header-ink" />
+          <Avatar name={user?.name} className="hidden bg-white/10 text-header-ink sm:inline-grid" />
         </div>
       </div>
     </header>

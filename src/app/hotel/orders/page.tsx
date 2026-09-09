@@ -89,7 +89,7 @@ function HotelOrdersInner() {
 
   return (
     <AccessGate module={module}>
-      <div className="-mx-4 -mt-5 mb-6 lg:-mx-6">
+      <div className="-mx-4 -mt-4 mb-4 lg:-mx-6 lg:mb-6">
         <AppHeader title={kitchen ? t("nav.kitchen") : t("hotel.orders")} />
       </div>
       {error ? <p className="mb-4 text-sm text-badge">{error}</p> : null}

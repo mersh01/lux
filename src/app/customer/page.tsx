@@ -113,28 +113,23 @@ function CustomerHomeInner() {
 
   return (
     <>
-      <div className="-mx-4 -mt-5 mb-6 lg:-mx-6">
+      <div className="-mx-4 -mt-4 mb-2 lg:-mx-6 lg:mb-5">
         <CustomerTopBar />
       </div>
 
-      <section className="rounded-lg border border-line bg-surface px-5 py-8 shadow-card md:px-8 md:py-10">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">{t("brand")}</p>
-        <h1 className="mt-2 max-w-xl text-3xl font-semibold tracking-tight md:text-4xl">{t("home.heroTitle")}</h1>
-        <p className="mt-2 max-w-lg text-sm leading-relaxed text-muted md:text-base">{t("home.heroSubtitle")}</p>
-        <div className="relative z-20 mt-6 max-w-xl">
-          <SearchInput value={query} onChange={setQuery} placeholder={t("search.placeholder")} />
-          {query.trim() ? (
-            <SearchHits
-              dishes={hits?.dishes ?? []}
-              hotels={hits?.hotels ?? []}
-              loading={searching && !(hits?.dishes.length || hits?.hotels.length)}
-              onLike={(item) => void likeDish(item)}
-            />
-          ) : null}
-        </div>
-      </section>
+      <div className="relative z-20">
+        <SearchInput value={query} onChange={setQuery} placeholder={t("search.placeholder")} />
+        {query.trim() ? (
+          <SearchHits
+            dishes={hits?.dishes ?? []}
+            hotels={hits?.hotels ?? []}
+            loading={searching && !(hits?.dishes.length || hits?.hotels.length)}
+            onLike={(item) => void likeDish(item)}
+          />
+        ) : null}
+      </div>
 
-      <div className="no-scrollbar mt-6 flex gap-2 overflow-x-auto pb-1">
+      <div className="no-scrollbar mt-3 flex gap-2 overflow-x-auto pb-1 md:mt-4">
         {(
           [
             ["restaurants", t("home.catRestaurants"), UtensilsCrossed],
@@ -158,13 +153,13 @@ function CustomerHomeInner() {
       </div>
 
       {promos && promos.length > 0 && !listing ? (
-        <section className="mt-8">
+        <section className="mt-5 md:mt-8">
           <PromoStrip items={promos} />
         </section>
       ) : null}
 
       {!listing ? (
-        <section className="mt-8">
+        <section className="mt-5 md:mt-8">
           <SectionHeader title={t("home.popular")} />
           {menuLoading && !menu ? (
             <div className="no-scrollbar flex snap-x snap-mandatory gap-3 overflow-x-auto pb-1 md:grid md:grid-cols-4 md:overflow-visible md:pb-0">
@@ -193,7 +188,7 @@ function CustomerHomeInner() {
         </section>
       ) : null}
 
-      <section className="mt-10">
+      <section className="mt-6 md:mt-10">
         <SectionHeader
           title={
             view === "hotels" || view === "rooms"
@@ -228,7 +223,7 @@ function CustomerHomeInner() {
       </section>
 
       {!listing && stays.length > 0 ? (
-        <section className="mt-10">
+        <section className="mt-6 md:mt-10">
           <SectionHeader
             title={t("home.popularHotels")}
             action={

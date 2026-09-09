@@ -254,8 +254,8 @@ export function SectionHeader({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="mb-4 flex items-end justify-between gap-3">
-      <h2 className="text-xl font-semibold tracking-tight">{title}</h2>
+    <div className="mb-3 flex items-end justify-between gap-3 md:mb-4">
+      <h2 className="text-lg font-semibold tracking-tight md:text-xl">{title}</h2>
       {action}
     </div>
   );

@@ -12,11 +12,13 @@ export function LanguageSwitcher({ compact = false }: { compact?: boolean }) {
         value={locale}
         aria-label={t("lang.label")}
         onChange={(event) => setLocale(event.target.value as Locale)}
-        className="h-8 rounded-md border border-current/30 bg-transparent px-2.5 text-xs font-semibold outline-none"
+        className={`h-8 rounded-md border border-current/30 bg-transparent text-xs font-semibold outline-none ${
+          compact ? "max-w-[3.6rem] px-1.5" : "px-2.5"
+        }`}
       >
         {LOCALES.map((entry) => (
           <option key={entry.id} value={entry.id}>
-            {entry.native}
+            {compact ? entry.id.toUpperCase() : entry.native}
           </option>
         ))}
       </select>

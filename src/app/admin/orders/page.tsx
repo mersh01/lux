@@ -39,48 +39,77 @@ export default function AdminOrdersPage() {
       {!orders?.length ? (
         <EmptyState title="No orders" body="Orders appear after a customer checkout writes to the database." />
       ) : (
-        <div className="overflow-x-auto rounded-lg bg-surface shadow-card">
-          <table className="w-full min-w-[880px] text-sm">
-            <thead className="text-left text-muted">
-              <tr>
-                <th className="px-4 py-3">Order</th>
-                <th>Hotel</th>
-                <th>Customer</th>
-                <th>Type</th>
-                <th>Order</th>
-                <th>Payment</th>
-                <th>Rider</th>
-                <th>Total</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {orders.map((order) => (
-                <tr key={order.id} className="border-t border-line">
-                  <td className="px-4 py-3 font-semibold">#{order.number}</td>
-                  <td>{order.hotelName}</td>
-                  <td>{order.customerName || "—"}</td>
-                  <td className="capitalize">{order.type}</td>
-                  <td>
-                    <StatusBadge status={order.status} />
-                  </td>
-                  <td className="uppercase text-xs font-semibold tracking-wide">
-                    {order.paymentMethod} · {order.paymentStatus}
-                  </td>
-                  <td>{order.riderName || "—"}</td>
-                  <td>{formatMoney(order.total)}</td>
-                  <td className="pr-4">
-                    {order.paymentStatus === "paid" ? (
-                      <Button size="sm" variant="secondary" disabled={busyId === order.id} onClick={() => void refund(order)}>
-                        {t("admin.refund")}
-                      </Button>
-                    ) : null}
-                  </td>
+        <>
+          <div className="grid gap-3 lg:hidden">
+            {orders.map((order) => (
+              <article key={order.id} className="rounded-lg bg-surface p-4 shadow-card">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="font-semibold">#{order.number}</p>
+                    <p className="truncate text-sm text-muted">{order.hotelName}</p>
+                    <p className="truncate text-sm text-muted">{order.customerName || "—"}</p>
+                  </div>
+                  <StatusBadge status={order.status} />
+                </div>
+                <p className="mt-2 text-sm capitalize">{order.type}</p>
+                <p className="mt-1 text-xs font-semibold uppercase tracking-wide text-muted">
+                  {order.paymentMethod} · {order.paymentStatus}
+                </p>
+                <p className="mt-1 text-sm text-muted">{order.riderName ? `Rider · ${order.riderName}` : "No rider"}</p>
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold">{formatMoney(order.total)}</span>
+                  {order.paymentStatus === "paid" ? (
+                    <Button size="sm" variant="secondary" disabled={busyId === order.id} onClick={() => void refund(order)}>
+                      {t("admin.refund")}
+                    </Button>
+                  ) : null}
+                </div>
+              </article>
+            ))}
+          </div>
+          <div className="hidden overflow-x-auto rounded-lg bg-surface shadow-card lg:block">
+            <table className="w-full min-w-[880px] text-sm">
+              <thead className="text-left text-muted">
+                <tr>
+                  <th className="px-4 py-3">Order</th>
+                  <th>Hotel</th>
+                  <th>Customer</th>
+                  <th>Type</th>
+                  <th>Order</th>
+                  <th>Payment</th>
+                  <th>Rider</th>
+                  <th>Total</th>
+                  <th></th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {orders.map((order) => (
+                  <tr key={order.id} className="border-t border-line">
+                    <td className="px-4 py-3 font-semibold">#{order.number}</td>
+                    <td>{order.hotelName}</td>
+                    <td>{order.customerName || "—"}</td>
+                    <td className="capitalize">{order.type}</td>
+                    <td>
+                      <StatusBadge status={order.status} />
+                    </td>
+                    <td className="uppercase text-xs font-semibold tracking-wide">
+                      {order.paymentMethod} · {order.paymentStatus}
+                    </td>
+                    <td>{order.riderName || "—"}</td>
+                    <td>{formatMoney(order.total)}</td>
+                    <td className="pr-4">
+                      {order.paymentStatus === "paid" ? (
+                        <Button size="sm" variant="secondary" disabled={busyId === order.id} onClick={() => void refund(order)}>
+                          {t("admin.refund")}
+                        </Button>
+                      ) : null}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
     </>
   );

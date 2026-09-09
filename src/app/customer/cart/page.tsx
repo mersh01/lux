@@ -35,7 +35,7 @@ export default function CartPage() {
 
   return (
     <>
-      <div className="-mx-4 -mt-5 mb-6 lg:-mx-6">
+      <div className="-mx-4 -mt-4 mb-4 lg:-mx-6 lg:mb-6">
         <AppHeader title={t("cart.title")} backHref="/customer" onClear={() => void clear()} />
       </div>
       {cart.length === 0 ? (

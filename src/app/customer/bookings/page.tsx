@@ -14,7 +14,7 @@ export default function CustomerBookingsPage() {
 
   return (
     <>
-      <div className="-mx-4 -mt-5 mb-6 lg:-mx-6">
+      <div className="-mx-4 -mt-4 mb-4 lg:-mx-6 lg:mb-6">
         <AppHeader title={t("bookings.title")} />
       </div>
       {loading && !bookings ? (

@@ -17,7 +17,11 @@ export function Logo({
       >
         LX
       </span>
-      {compact ? <span className="sr-only">Lux</span> : <span className="text-lg font-semibold tracking-tight">Lux</span>}
+      {compact ? (
+        <span className="sr-only">Lux</span>
+      ) : (
+        <span className="hidden text-lg font-semibold tracking-tight sm:inline">Lux</span>
+      )}
     </Link>
   );
 }

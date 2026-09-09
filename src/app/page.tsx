@@ -80,25 +80,25 @@ function WelcomeInner() {
   }
 
   return (
-    <div className="grid min-h-dvh bg-bg lg:grid-cols-2">
-      <section className="relative hidden overflow-hidden bg-header px-10 py-12 text-header-ink lg:flex lg:flex-col lg:justify-between">
+    <div className="grid min-h-dvh bg-bg md:grid-cols-2">
+      <section className="relative hidden overflow-hidden bg-header px-8 py-10 text-header-ink md:flex md:flex-col md:justify-between lg:px-10 lg:py-12">
         <Logo href="/" light />
         <div className="max-w-md">
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-primary">{t("auth.platform")}</p>
-          <h1 className="mt-4 text-5xl font-semibold leading-tight tracking-tight">{t("auth.tagline")}</h1>
+          <h1 className="mt-4 text-4xl font-semibold leading-tight tracking-tight lg:text-5xl">{t("auth.tagline")}</h1>
           <p className="mt-4 text-sm leading-relaxed text-header-ink/70">{t("auth.blurb")}</p>
         </div>
         <p className="text-sm text-header-ink/50">{t("brand.subtitle")}</p>
       </section>
-      <section className="flex flex-col px-4 py-8 sm:px-8">
-        <div className="mb-8 flex items-center justify-between lg:justify-end">
-          <div className="lg:hidden">
+      <section className="flex flex-col px-4 py-6 sm:px-8 sm:py-8">
+        <div className="mb-6 flex items-center justify-between md:justify-end lg:mb-8">
+          <div className="md:hidden">
             <Logo href="/" />
           </div>
-          <LanguageSwitcher />
+          <LanguageSwitcher compact />
         </div>
         <div className="mx-auto w-full max-w-md flex-1">
-          <h2 className="mb-6 text-2xl font-semibold tracking-tight lg:hidden">{t("auth.tagline")}</h2>
+          <h2 className="mb-6 text-2xl font-semibold tracking-tight md:hidden">{t("auth.tagline")}</h2>
         {needsSetup ? (
           <Card>
             <h2 className="text-lg font-semibold tracking-tight">Create the first admin</h2>
