@@ -14,6 +14,7 @@ const CITIES = [
   { id: "mekelle", names: ["mekelle", "mekele", "መቀሌ"], lat: 13.496, lng: 39.475 },
   { id: "gondar", names: ["gondar", "gonder", "ጎንደር"], lat: 12.603, lng: 37.452 },
   { id: "jimma", names: ["jimma", "ጅማ"], lat: 7.667, lng: 36.834 },
+  { id: "ginnir", names: ["ginnir", "ginir", "giinir", "ጊኒር"], lat: 7.14, lng: 40.711 },
 ] as const;
 
 type Place = { lat?: number | null; lng?: number | null; address?: string | null };

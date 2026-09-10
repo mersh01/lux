@@ -5,7 +5,9 @@ import Link from "next/link";
 import { AppHeader } from "@/components/layout/AppShell";
 import { StatCard, Card, StatusBadge, EmptyState } from "@/components/ui/Primitives";
 import { Button } from "@/components/ui/Button";
+import { LocationPicker, type PlacePin } from "@/components/maps/LocationPicker";
 import { Field, ImageField, SelectField, TextAreaField } from "@/components/ui/Fields";
+import { hasCoords } from "@/lib/geo";
 import { AccessGate } from "@/components/hotel/AccessGate";
 import { formatMoney } from "@/lib/format";
 import { pickLocalized } from "@/lib/i18n";
@@ -122,6 +124,11 @@ function HotelProfile({ hotel, onSaved }: { hotel: Hotel; onSaved: () => Promise
   const { t } = useApp();
   const [open, setOpen] = useState(false);
   const [image, setImage] = useState(hotel.image || "");
+  const [place, setPlace] = useState<Partial<PlacePin>>({
+    lat: hotel.lat,
+    lng: hotel.lng,
+    address: hotel.address,
+  });
   const [error, setError] = useState<string | null>(null);
 
   return (
@@ -139,6 +146,10 @@ function HotelProfile({ hotel, onSaved }: { hotel: Hotel; onSaved: () => Promise
             event.preventDefault();
             const form = new FormData(event.currentTarget);
             setError(null);
+            if (!hasCoords(place)) {
+              setError(t("map.locationRequired"));
+              return;
+            }
             try {
               await api(`/api/hotels/${hotel.id}`, {
                 method: "PATCH",
@@ -149,7 +160,9 @@ function HotelProfile({ hotel, onSaved }: { hotel: Hotel; onSaved: () => Promise
                   description: String(form.get("description")),
                   descriptionAm: String(form.get("descriptionAm")),
                   descriptionOm: String(form.get("descriptionOm")),
-                  address: String(form.get("address")),
+                  address: place.address?.trim() || "",
+                  lat: place.lat,
+                  lng: place.lng,
                   packaging: String(form.get("packaging")),
                   kind: String(form.get("kind")),
                   image,
@@ -165,8 +178,8 @@ function HotelProfile({ hotel, onSaved }: { hotel: Hotel; onSaved: () => Promise
           <Field name="name" label={t("hotel.nameEn")} defaultValue={hotel.name} required />
           <Field name="nameAm" label={t("hotel.nameAm")} defaultValue={hotel.nameAm} />
           <Field name="nameOm" label={t("hotel.nameOm")} defaultValue={hotel.nameOm} />
-          <Field name="address" label="Address" defaultValue={hotel.address} />
           <Field name="packaging" label="Packaging" defaultValue={hotel.packaging} />
+          <LocationPicker value={place} onChange={setPlace} />
           <SelectField name="kind" label="Type" defaultValue={hotel.kind}>
             <option value="both">Hotel + restaurant</option>
             <option value="hotel">Hotel</option>

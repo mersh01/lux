@@ -1,5 +1,6 @@
 import { PrismaClient, type MenuItem } from "../src/generated/prisma";
 import bcrypt from "bcryptjs";
+import { GINNIR, GINNIR_HOTELS } from "../src/lib/ginnir";
 
 const prisma = new PrismaClient();
 
@@ -186,7 +187,7 @@ async function main() {
     password: "customer123",
     role: "customer",
     phone: "+251911888999",
-    address: "Bole Road, near Edna Mall, Addis Ababa",
+    address: GINNIR.address,
   });
   const kidus = await upsertUser({
     email: "kidus@lux.app",
@@ -194,7 +195,7 @@ async function main() {
     password: "customer123",
     role: "customer",
     phone: "+251912000111",
-    address: "Piassa, Churchill Avenue, Addis Ababa",
+    address: GINNIR.address,
   });
   const rider = await upsertUser({
     email: "rider@lux.app",
@@ -202,7 +203,7 @@ async function main() {
     password: "rider123",
     role: "delivery",
     phone: "+251910555444",
-    address: "Bole Atlas, Addis Ababa",
+    address: GINNIR.address,
   });
   await upsertUser({
     email: "abdi@lux.app",
@@ -217,13 +218,13 @@ async function main() {
     name: "Teacher's Lounge",
     nameAm: "ቲቸርስ ላውንጅ",
     nameOm: "Laawunjii Barsiisaa",
-    description: "Neighborhood kitchen in Bole with tibs, firfir, and strong buna.",
-    descriptionAm: "በቦሌ ያለ የሰፈር ኩሽና፤ ጥብስ፣ ፍርፍር እና ጠንካራ ቡና።",
-    descriptionOm: "Kuushinaa olla Bolee; tibsii, firfirii fi bunaa cimaa.",
+    description: "Neighborhood kitchen in Ginnir with tibs, firfir, and strong buna.",
+    descriptionAm: "በጊኒር ያለ የሰፈር ኩሽና፤ ጥብስ፣ ፍርፍር እና ጠንካራ ቡና።",
+    descriptionOm: "Kuushinaa olla Ginnir; tibsii, firfirii fi bunaa cimaa.",
     image: IMG.lounge,
-    address: "Bole Atlas, Addis Ababa",
-    lat: 9.0105,
-    lng: 38.7878,
+    address: GINNIR_HOTELS["Teacher's Lounge"].address,
+    lat: GINNIR_HOTELS["Teacher's Lounge"].lat,
+    lng: GINNIR_HOTELS["Teacher's Lounge"].lng,
     packaging: "Paper box + banana leaf",
     kind: "both",
   });
@@ -232,13 +233,13 @@ async function main() {
     name: "Sew Sabi",
     nameAm: "ሰው ሳቢ",
     nameOm: "Sew Saabii",
-    description: "Fasting platters, kitfo, and fresh juices in Kazanchis.",
-    descriptionAm: "የጾም ምግብ፣ ክትፎ እና ትኩስ ጁስ በቃዛንቺስ።",
-    descriptionOm: "Nyaata soomaa, kitfoo fi juusii haarawaa Kazanchis keessa.",
+    description: "Fasting platters, kitfo, and fresh juices in Ginnir.",
+    descriptionAm: "የጾም ምግብ፣ ክትፎ እና ትኩስ ጁስ በጊኒር።",
+    descriptionOm: "Nyaata soomaa, kitfoo fi juusii haarawaa Ginnir keessa.",
     image: IMG.sewsabi,
-    address: "Kazanchis, Addis Ababa",
-    lat: 9.0212,
-    lng: 38.7634,
+    address: GINNIR_HOTELS["Sew Sabi"].address,
+    lat: GINNIR_HOTELS["Sew Sabi"].lat,
+    lng: GINNIR_HOTELS["Sew Sabi"].lng,
     packaging: "Eco box",
     kind: "restaurant",
   });
@@ -247,13 +248,13 @@ async function main() {
     name: "Central",
     nameAm: "ሴንትራል",
     nameOm: "Sentiraal",
-    description: "Classic Ethiopian dishes near Piassa, open late.",
-    descriptionAm: "በጲያሳ አቅራቢያ ክላሲክ የኢትዮጵያ ምግቦች፤ እስከ ማታ ክፍት።",
-    descriptionOm: "Nyaata Itoophiyaa durii Piassa dhihoo; hanga halkanitti banaa.",
+    description: "Classic Ethiopian dishes in Ginnir, open late.",
+    descriptionAm: "በጊኒር ክላሲክ የኢትዮጵያ ምግቦች፤ እስከ ማታ ክፍት።",
+    descriptionOm: "Nyaata Itoophiyaa durii Ginnir keessa; hanga halkanitti banaa.",
     image: IMG.central,
-    address: "Piassa, Addis Ababa",
-    lat: 9.0339,
-    lng: 38.7525,
+    address: GINNIR_HOTELS.Central.address,
+    lat: GINNIR_HOTELS.Central.lat,
+    lng: GINNIR_HOTELS.Central.lng,
     packaging: "Not specified",
     kind: "restaurant",
   });
@@ -262,13 +263,13 @@ async function main() {
     name: "Bole Garden Inn",
     nameAm: "ቦሌ ጋርደን ኢን",
     nameOm: "Bolee Gaardeen Inn",
-    description: "Rooms plus a garden kitchen serving doro and breakfast.",
-    descriptionAm: "ክፍሎች እና የአትክልት ኩሽና፤ ዶሮ ወጥ እና ቁርስ።",
-    descriptionOm: "Kutaa fi kuushinaa dirree; watii lukkuu fi ciree.",
+    description: "Rooms plus a garden kitchen in Ginnir serving doro and breakfast.",
+    descriptionAm: "በጊኒር ክፍሎች እና የአትክልት ኩሽና፤ ዶሮ ወጥ እና ቁርስ።",
+    descriptionOm: "Kutaa fi kuushinaa dirree Ginnir keessa; watii lukkuu fi ciree.",
     image: IMG.bole,
-    address: "Bole Rwanda, Addis Ababa",
-    lat: 8.9948,
-    lng: 38.7892,
+    address: GINNIR_HOTELS["Bole Garden Inn"].address,
+    lat: GINNIR_HOTELS["Bole Garden Inn"].lat,
+    lng: GINNIR_HOTELS["Bole Garden Inn"].lng,
     packaging: "Hotel takeaway bag",
     kind: "both",
   });
@@ -302,7 +303,7 @@ async function main() {
     password: "rider123",
     role: "delivery",
     phone: "+251910111222",
-    address: "Kazanchis, Addis Ababa",
+    address: GINNIR.address,
     hotelId: sewsabi.id,
     staffRole: "rider",
   });
@@ -710,15 +711,15 @@ async function main() {
 
   await prisma.user.update({
     where: { id: meron.id },
-    data: { lat: 8.9982, lng: 38.7891 },
+    data: { lat: 7.141, lng: 40.71 },
   });
   await prisma.user.update({
     where: { id: kidus.id },
-    data: { lat: 9.0355, lng: 38.7518 },
+    data: { lat: 7.137, lng: 40.713 },
   });
   await prisma.user.update({
     where: { id: rider.id },
-    data: { lat: 9.012, lng: 38.78 },
+    data: { lat: GINNIR.lat, lng: GINNIR.lng },
   });
 
   const lux = await upsertUser({
@@ -727,12 +728,12 @@ async function main() {
     password: "lux123",
     role: "admin",
     phone: "+251900000000",
-    address: "Bole Atlas, Addis Ababa",
+    address: GINNIR.address,
     hotelId: teachers.id,
   });
   await prisma.user.update({
     where: { id: lux.id },
-    data: { lat: 9.012, lng: 38.78 },
+    data: { lat: GINNIR.lat, lng: GINNIR.lng },
   });
 
   const settings = {

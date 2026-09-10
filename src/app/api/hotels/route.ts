@@ -34,6 +34,8 @@ export async function POST(request: Request) {
       description?: string;
       image?: string;
       address?: string;
+      lat?: number;
+      lng?: number;
       packaging?: string;
       kind?: string;
       comingSoon?: boolean;
@@ -41,6 +43,11 @@ export async function POST(request: Request) {
     };
     if (!body.name?.trim() || !body.ownerId) {
       return jsonError("Hotel name and owner are required", 400);
+    }
+    const lat = Number(body.lat);
+    const lng = Number(body.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || !lat || !lng) {
+      return jsonError("map.locationRequired", 400);
     }
     const owner = await prisma.user.findUnique({ where: { id: body.ownerId } });
     if (!owner || (owner.role !== "hotel_owner" && owner.role !== "admin")) {
@@ -56,8 +63,8 @@ export async function POST(request: Request) {
         descriptionOm: (body as { descriptionOm?: string }).descriptionOm?.trim() || "",
         image: body.image?.trim() || "",
         address: body.address?.trim() || "",
-        lat: Number((body as { lat?: number }).lat) || 0,
-        lng: Number((body as { lng?: number }).lng) || 0,
+        lat,
+        lng,
         packaging: body.packaging?.trim() || "Not specified",
         kind: body.kind || "both",
         comingSoon: Boolean(body.comingSoon),

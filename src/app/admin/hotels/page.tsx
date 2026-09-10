@@ -4,9 +4,11 @@ import { useState } from "react";
 import { AppHeader } from "@/components/layout/AppShell";
 import { Button } from "@/components/ui/Button";
 import { Card, EmptyState, Rating } from "@/components/ui/Primitives";
+import { LocationPicker, type PlacePin } from "@/components/maps/LocationPicker";
 import { Field, ImageField, SelectField, TextAreaField } from "@/components/ui/Fields";
 import { api } from "@/lib/api";
 import { errorText } from "@/lib/errorText";
+import { hasCoords } from "@/lib/geo";
 import { useApp, useQuery } from "@/lib/store";
 import type { Hotel, User } from "@/lib/types";
 
@@ -16,6 +18,8 @@ export default function AdminHotelsPage() {
   const { data: users } = useQuery<User[]>("/api/users");
   const owners = (users ?? []).filter((user) => user.role === "hotel_owner" || user.role === "admin");
   const [image, setImage] = useState("");
+  const [place, setPlace] = useState<Partial<PlacePin>>({});
+  const [pickerKey, setPickerKey] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   return (
@@ -33,6 +37,10 @@ export default function AdminHotelsPage() {
             const formEl = event.currentTarget;
             const form = new FormData(formEl);
             setError(null);
+            if (!hasCoords(place)) {
+              setError(t("map.locationRequired"));
+              return;
+            }
             try {
               await api("/api/hotels", {
                 method: "POST",
@@ -43,7 +51,9 @@ export default function AdminHotelsPage() {
                   description: String(form.get("description")),
                   descriptionAm: String(form.get("descriptionAm")),
                   descriptionOm: String(form.get("descriptionOm")),
-                  address: String(form.get("address")),
+                  address: place.address?.trim() || "",
+                  lat: place.lat,
+                  lng: place.lng,
                   packaging: String(form.get("packaging")),
                   kind: String(form.get("kind")),
                   ownerId: String(form.get("ownerId")),
@@ -51,6 +61,8 @@ export default function AdminHotelsPage() {
                 }),
               });
               setImage("");
+              setPlace({});
+              setPickerKey((value) => value + 1);
               formEl.reset();
               await reload();
             } catch (err) {
@@ -61,13 +73,13 @@ export default function AdminHotelsPage() {
           <Field name="name" label="Name (English)" required />
           <Field name="nameAm" label="Amharic name" />
           <Field name="nameOm" label="Afaan Oromoo name" />
-          <Field name="address" label="Address" required />
           <SelectField name="kind" label="Type">
             <option value="both">Hotel + restaurant</option>
             <option value="hotel">Hotel</option>
             <option value="restaurant">Restaurant</option>
           </SelectField>
           <Field name="packaging" label="Packaging" defaultValue="Not specified" />
+          <LocationPicker key={pickerKey} value={place} onChange={setPlace} />
           <SelectField name="ownerId" label="Owner" required>
             <option value="">Select owner</option>
             {owners.map((owner) => (
@@ -111,6 +123,11 @@ function HotelAdminCard({
   const { t } = useApp();
   const [editing, setEditing] = useState(false);
   const [image, setImage] = useState(hotel.image || "");
+  const [place, setPlace] = useState<Partial<PlacePin>>({
+    lat: hotel.lat,
+    lng: hotel.lng,
+    address: hotel.address,
+  });
   const [error, setError] = useState<string | null>(null);
 
   return (
@@ -123,6 +140,7 @@ function HotelAdminCard({
       <div className="p-4">
         <h2 className="text-lg font-bold">{hotel.name}</h2>
         <p className="text-sm capitalize text-muted">{hotel.kind}</p>
+        <p className="mt-1 text-sm text-muted">{hotel.address}</p>
         <div className="mt-2">
           <Rating value={hotel.rating} reviews={hotel.reviews} />
         </div>
@@ -152,6 +170,10 @@ function HotelAdminCard({
               event.preventDefault();
               const form = new FormData(event.currentTarget);
               setError(null);
+              if (!hasCoords(place)) {
+                setError(t("map.locationRequired"));
+                return;
+              }
               try {
                 await api(`/api/hotels/${hotel.id}`, {
                   method: "PATCH",
@@ -162,7 +184,9 @@ function HotelAdminCard({
                     description: String(form.get("description")),
                     descriptionAm: String(form.get("descriptionAm")),
                     descriptionOm: String(form.get("descriptionOm")),
-                    address: String(form.get("address")),
+                    address: place.address?.trim() || "",
+                    lat: place.lat,
+                    lng: place.lng,
                     packaging: String(form.get("packaging")),
                     kind: String(form.get("kind")),
                     image,
@@ -178,13 +202,13 @@ function HotelAdminCard({
             <Field name="name" label="Name (English)" defaultValue={hotel.name} required />
             <Field name="nameAm" label="Amharic name" defaultValue={hotel.nameAm} />
             <Field name="nameOm" label="Afaan Oromoo name" defaultValue={hotel.nameOm} />
-            <Field name="address" label="Address" defaultValue={hotel.address} />
             <SelectField name="kind" label="Type" defaultValue={hotel.kind}>
               <option value="both">Hotel + restaurant</option>
               <option value="hotel">Hotel</option>
               <option value="restaurant">Restaurant</option>
             </SelectField>
             <Field name="packaging" label="Packaging" defaultValue={hotel.packaging} />
+            <LocationPicker value={place} onChange={setPlace} />
             <TextAreaField name="description" label="Description (English)" defaultValue={hotel.description} />
             <TextAreaField name="descriptionAm" label="Amharic description" defaultValue={hotel.descriptionAm} />
             <TextAreaField name="descriptionOm" label="Afaan Oromoo description" defaultValue={hotel.descriptionOm} />
