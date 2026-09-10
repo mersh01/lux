@@ -14,10 +14,14 @@ export function LocationPicker({
   value,
   onChange,
   required = true,
+  start = GINNIR,
+  startZoom = 14,
 }: {
   value: Partial<PlacePin>;
   onChange: (next: PlacePin) => void;
   required?: boolean;
+  start?: LatLng;
+  startZoom?: number;
 }) {
   const { t } = useApp();
   const mapEl = useRef<HTMLDivElement>(null);
@@ -37,10 +41,10 @@ export function LocationPicker({
       const L = (await import("leaflet")).default;
       await import("leaflet/dist/leaflet.css");
       if (cancelled || !mapEl.current || mapRef.current) return;
-      const start = hasCoords(valueRef.current)
+      const origin = hasCoords(valueRef.current)
         ? { lat: valueRef.current.lat!, lng: valueRef.current.lng! }
-        : GINNIR;
-      const map = L.map(mapEl.current, { zoomControl: true }).setView([start.lat, start.lng], 14);
+        : start;
+      const map = L.map(mapEl.current, { zoomControl: true }).setView([origin.lat, origin.lng], startZoom);
       L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
         attribution: "&copy; OpenStreetMap",
       }).addTo(map);

@@ -134,3 +134,36 @@ export async function fetchDrivingRoute(from: LatLng, to: LatLng): Promise<Route
   }
   return response.json() as Promise<RouteInfo>;
 }
+
+export type GpsErrorKey = "home.gpsDenied" | "home.gpsTimeout" | "home.gpsUnsupported";
+
+export function gpsErrorKey(error: unknown): GpsErrorKey {
+  const code = typeof error === "object" && error && "code" in error ? Number((error as { code: number }).code) : 3;
+  if (code === 1) return "home.gpsDenied";
+  if (code === 0) return "home.gpsUnsupported";
+  return "home.gpsTimeout";
+}
+
+export function readBrowserLocation(options: PositionOptions): Promise<LatLng> {
+  return new Promise((resolve, reject) => {
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      reject(Object.assign(new Error("unsupported"), { code: 0 }));
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (position) => resolve({ lat: position.coords.latitude, lng: position.coords.longitude }),
+      (error) => reject(error),
+      options,
+    );
+  });
+}
+
+export async function readBrowserLocationWithFallback() {
+  try {
+    return await readBrowserLocation({ enableHighAccuracy: true, timeout: 12000, maximumAge: 60_000 });
+  } catch (error) {
+    const key = gpsErrorKey(error);
+    if (key === "home.gpsDenied" || key === "home.gpsUnsupported") throw error;
+    return readBrowserLocation({ enableHighAccuracy: false, timeout: 20000, maximumAge: 300_000 });
+  }
+}

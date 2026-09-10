@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { CustomerTopBar } from "@/components/layout/AppShell";
 import { DishCard, PromoStrip, RestaurantCard, SearchHits } from "@/components/customer/Cards";
+import { LocationGate } from "@/components/maps/LocationGate";
 import { EmptyState, SearchInput, SectionHeader, Skeleton } from "@/components/ui/Primitives";
 import { SortBar, type RestaurantSort } from "@/components/ui/SortBar";
 import { api } from "@/lib/api";
@@ -30,7 +31,7 @@ export default function CustomerHomePage() {
 }
 
 function CustomerHomeInner() {
-  const { t, coords, locating, requestLocation, refresh } = useApp();
+  const { t, coords, refresh } = useApp();
   const toast = useToast();
   const searchParams = useSearchParams();
   const view = (searchParams.get("view") as View) || "home";
@@ -173,17 +174,7 @@ function CustomerHomeInner() {
               ))}
             </div>
           ) : !coords ? (
-            <EmptyState
-              title={locating ? t("home.locating") : t("home.needGps")}
-              body={t("home.needGpsBody")}
-              action={
-                locating ? undefined : (
-                  <button type="button" className="mt-3 text-sm font-semibold text-primary" onClick={() => void requestLocation()}>
-                    {t("map.allowLocation")}
-                  </button>
-                )
-              }
-            />
+            <LocationGate />
           ) : !menu?.length ? (
             <EmptyState title={t("home.noDishes")} body={t("home.noDishesBody")} />
           ) : (
@@ -223,17 +214,7 @@ function CustomerHomeInner() {
             ))}
           </div>
           ) : !coords ? (
-          <EmptyState
-            title={locating ? t("home.locating") : t("home.needGps")}
-            body={t("home.needGpsBody")}
-            action={
-              locating ? undefined : (
-                <button type="button" className="mt-3 text-sm font-semibold text-primary" onClick={() => void requestLocation()}>
-                  {t("map.allowLocation")}
-                </button>
-              )
-            }
-          />
+          <LocationGate />
         ) : !filteredHotels.length ? (
           <EmptyState title={t("home.noHotels")} body={t("home.noHotelsBody")} />
         ) : (

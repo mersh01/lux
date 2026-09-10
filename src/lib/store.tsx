@@ -13,7 +13,30 @@ import { ToastProvider } from "@/components/ui/Toast";
 import { api } from "./api";
 import { translate, type Locale, type MsgKey } from "./i18n";
 import type { CartLine, Role, ThemeName, User } from "./types";
-import { fetchPlaceLabel, type LatLng } from "./geo";
+import { fetchPlaceLabel, gpsErrorKey, readBrowserLocationWithFallback, type GpsErrorKey, type LatLng } from "./geo";
+
+const LIVE_GEO_KEY = "lux-live-geo";
+
+function readLiveGeo() {
+  if (typeof window === "undefined") return null;
+  try {
+    const parsed = JSON.parse(sessionStorage.getItem(LIVE_GEO_KEY) || "") as {
+      lat?: number;
+      lng?: number;
+      label?: string;
+      at?: number;
+    };
+    if (!parsed.lat || !parsed.lng) return null;
+    if (Date.now() - (parsed.at ?? 0) > 2 * 60 * 60 * 1000) return null;
+    return { lat: parsed.lat, lng: parsed.lng, label: parsed.label || "" };
+  } catch {
+    return null;
+  }
+}
+
+function writeLiveGeo(point: LatLng, label: string) {
+  sessionStorage.setItem(LIVE_GEO_KEY, JSON.stringify({ ...point, label, at: Date.now() }));
+}
 
 type MeResponse = {
   user: User | null;
@@ -38,7 +61,9 @@ type AppContextValue = {
   coords: LatLng | null;
   placeLabel: string;
   locating: boolean;
+  locationError: GpsErrorKey | null;
   requestLocation: () => Promise<LatLng | null>;
+  applyLiveLocation: (point: LatLng, label?: string) => Promise<LatLng>;
   refresh: () => Promise<void>;
   login: (email: string, password: string) => Promise<User>;
   switchRole: (role: Role) => Promise<User>;
@@ -79,6 +104,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [coords, setCoords] = useState<LatLng | null>(null);
   const [placeLabel, setPlaceLabel] = useState("");
   const [locating, setLocating] = useState(false);
+  const [locationError, setLocationError] = useState<GpsErrorKey | null>(null);
 
   const applyMe = useCallback((data: MeResponse) => {
     setUser(data.user);
@@ -112,21 +138,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => window.clearInterval(timer);
   }, [ready, user, refresh]);
 
-  const requestLocation = useCallback(async () => {
-    if (!navigator.geolocation) return null;
-    setLocating(true);
-    try {
-      const point = await new Promise<LatLng | null>((resolve) => {
-        navigator.geolocation.getCurrentPosition(
-          (position) => resolve({ lat: position.coords.latitude, lng: position.coords.longitude }),
-          () => resolve(null),
-          { enableHighAccuracy: true, timeout: 8000 },
-        );
-      });
-      if (!point) return null;
+  const applyLiveLocation = useCallback(
+    async (point: LatLng, label?: string) => {
       setCoords(point);
-      const label = await fetchPlaceLabel(point);
-      if (label) setPlaceLabel(label);
+      setLocationError(null);
+      const resolved = label?.trim() || (await fetchPlaceLabel(point)) || `${point.lat.toFixed(3)}, ${point.lng.toFixed(3)}`;
+      setPlaceLabel(resolved);
+      writeLiveGeo(point, resolved);
       try {
         const data = await api<MeResponse>("/api/auth/me", {
           method: "PATCH",
@@ -137,10 +155,30 @@ export function AppProvider({ children }: { children: ReactNode }) {
         /* location is still used locally */
       }
       return point;
+    },
+    [applyMe],
+  );
+
+  const requestLocation = useCallback(async () => {
+    setLocating(true);
+    setLocationError(null);
+    try {
+      const point = await readBrowserLocationWithFallback();
+      return await applyLiveLocation(point);
+    } catch (error) {
+      setLocationError(gpsErrorKey(error));
+      return null;
     } finally {
       setLocating(false);
     }
-  }, [applyMe]);
+  }, [applyLiveLocation]);
+
+  useEffect(() => {
+    const saved = readLiveGeo();
+    if (!saved) return;
+    setCoords({ lat: saved.lat, lng: saved.lng });
+    if (saved.label) setPlaceLabel(saved.label);
+  }, []);
 
   useEffect(() => {
     if (!ready) return;
@@ -243,7 +281,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       coords,
       placeLabel,
       locating,
+      locationError,
       requestLocation,
+      applyLiveLocation,
       refresh,
       login,
       switchRole,
@@ -273,7 +313,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       coords,
       placeLabel,
       locating,
+      locationError,
       requestLocation,
+      applyLiveLocation,
       refresh,
       login,
       switchRole,
