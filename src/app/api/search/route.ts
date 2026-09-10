@@ -1,7 +1,7 @@
 import { catchRoute, readSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { hotelDto, hotelInclude, menuDto } from "@/lib/serializers";
-import { viewerPlace, visibleInCity } from "@/lib/placeFilter";
+import { coordsFromUrl, livePlace, viewerPlace, visibleInCity } from "@/lib/placeFilter";
 import { rankHits } from "@/lib/search";
 
 export async function GET(request: Request) {
@@ -9,7 +9,7 @@ export async function GET(request: Request) {
     const session = await readSession().catch(() => null);
     const q = new URL(request.url).searchParams.get("q")?.trim() ?? "";
     if (!q) return Response.json({ dishes: [], hotels: [] });
-    const viewer = await viewerPlace(session?.id ?? null);
+    const viewer = livePlace(await viewerPlace(session?.id ?? null), coordsFromUrl(request.url));
     const staff = session?.role === "hotel_owner" || session?.role === "hotel_staff" || session?.role === "admin";
     const [menuRows, hotelRows] = await Promise.all([
       prisma.menuItem.findMany({

@@ -2,6 +2,7 @@ import type { Hotel, MenuItem, Order, Room, Booking, CartLine, Promotion, OrderS
 import { prisma } from "./prisma";
 import { riderPay } from "./commerce";
 import { canonicalOrderStatus, hotelAdvanceTarget } from "./orderWorkflow";
+import { readReviewImages } from "./reviewImageStore";
 
 export async function hotelDto(
   hotel: {
@@ -24,7 +25,7 @@ export async function hotelDto(
     acceptsPickup?: boolean;
     acceptsDineIn?: boolean;
     ownerId: string;
-    reviews?: { rating: number; userId?: string }[];
+    reviews?: { id?: string; rating: number; userId?: string; comment?: string }[];
     menuItems?: { category: string; _count?: { likes: number } }[];
     _count?: { menuItems: number; rooms: number; orders: number };
   },
@@ -60,6 +61,8 @@ export async function hotelDto(
     rating: Number(rating.toFixed(1)),
     reviews: reviews.length,
     myRating: mine?.rating,
+    myComment: mine?.comment || undefined,
+    myImages: mine?.id ? (await readReviewImages([mine.id])).get(mine.id) : undefined,
     orderCount,
     likeCount,
     popularity: Number((rating * reviews.length + orderCount * 2 + likeCount).toFixed(1)),
@@ -343,7 +346,7 @@ export function cartDto(row: {
 }
 
 export const hotelInclude = {
-  reviews: { select: { rating: true, userId: true } },
+  reviews: { select: { id: true, rating: true, userId: true, comment: true } },
   menuItems: { select: { category: true, _count: { select: { likes: true } } } },
   _count: { select: { menuItems: true, rooms: true, orders: true } },
 } as const;

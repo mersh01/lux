@@ -9,7 +9,6 @@ import { DistanceChip } from "@/components/maps/DistanceChip";
 import { MapModal } from "@/components/maps/MapModal";
 import { formatMoney } from "@/lib/format";
 import { pickLocalized } from "@/lib/i18n";
-import { api } from "@/lib/api";
 import { hasCoords } from "@/lib/geo";
 import { useApp } from "@/lib/store";
 import type { Hotel, MenuItem, Promotion } from "@/lib/types";
@@ -67,24 +66,14 @@ export function DishCard({
 
 export function RestaurantCard({
   hotel,
-  onRated,
 }: {
   hotel: Hotel;
-  onRated?: (next: Hotel) => void;
 }) {
   const { locale, t } = useApp();
   const [mapOpen, setMapOpen] = useState(false);
   const name = pickLocalized(locale, hotel.name, hotel.nameAm, hotel.nameOm);
   const stay = hotel.kind === "hotel" || hotel.kind === "both";
   const food = hotel.kind !== "hotel";
-
-  async function rate(rating: number) {
-    const next = await api<Hotel>("/api/reviews", {
-      method: "POST",
-      body: JSON.stringify({ hotelId: hotel.id, rating }),
-    });
-    onRated?.(next);
-  }
 
   return (
     <>
@@ -114,12 +103,7 @@ export function RestaurantCard({
               <span>{stay && food ? `${t("home.catRestaurants")} · ${t("home.catHotels")}` : stay ? t("home.catHotels") : t("home.catRestaurants")}</span>
             </div>
             <div className="mt-3 flex items-center justify-between gap-3">
-              <Rating
-                value={hotel.rating}
-                reviews={hotel.reviews}
-                myRating={hotel.myRating}
-                onRate={(value) => void rate(value)}
-              />
+              <Rating value={hotel.rating} reviews={hotel.reviews} />
               <DistanceChip
                 to={hasCoords(hotel) ? { lat: hotel.lat!, lng: hotel.lng! } : null}
                 area={hotel.address}

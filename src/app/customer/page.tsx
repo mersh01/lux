@@ -30,17 +30,20 @@ export default function CustomerHomePage() {
 }
 
 function CustomerHomeInner() {
-  const { t, coords, refresh } = useApp();
+  const { t, coords, locating, requestLocation, refresh } = useApp();
   const toast = useToast();
   const searchParams = useSearchParams();
   const view = (searchParams.get("view") as View) || "home";
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<RestaurantSort>("famous");
   const [dir, setDir] = useState<"asc" | "desc">("desc");
-  const hotelQuery = `/api/hotels?sort=${sort}&dir=${dir}${coords ? `&lat=${coords.lat}&lng=${coords.lng}` : ""}`;
-  const { data: hotels, setData: setHotels, loading: hotelsLoading } = useQuery<HotelType[]>(hotelQuery);
-  const { data: menu, reload: reloadMenu, loading: menuLoading } = useQuery<MenuItem[]>("/api/menu?popular=1");
-  const { data: promos } = useQuery<Promotion[]>("/api/promotions");
+  const geo = coords ? `lat=${coords.lat}&lng=${coords.lng}` : "";
+  const hotelQuery = coords ? `/api/hotels?sort=${sort}&dir=${dir}&${geo}` : null;
+  const { data: hotels, loading: hotelsLoading } = useQuery<HotelType[]>(hotelQuery);
+  const { data: menu, reload: reloadMenu, loading: menuLoading } = useQuery<MenuItem[]>(
+    coords ? `/api/menu?popular=1&${geo}` : null,
+  );
+  const { data: promos } = useQuery<Promotion[]>(coords ? `/api/promotions?${geo}` : null);
   const [hits, setHits] = useState<{ dishes: MenuItem[]; hotels: HotelType[] } | null>(null);
   const [searching, setSearching] = useState(false);
 
@@ -54,7 +57,9 @@ function CustomerHomeInner() {
     let cancelled = false;
     setSearching(true);
     const timer = window.setTimeout(() => {
-      void api<{ dishes: MenuItem[]; hotels: HotelType[] }>(`/api/search?q=${encodeURIComponent(q)}`)
+      void api<{ dishes: MenuItem[]; hotels: HotelType[] }>(
+        `/api/search?q=${encodeURIComponent(q)}${geo ? `&${geo}` : ""}`,
+      )
         .then((data) => {
           if (!cancelled) setHits(data);
         })
@@ -69,7 +74,7 @@ function CustomerHomeInner() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [query]);
+  }, [query, geo]);
 
   const hotelName = useMemo(
     () => Object.fromEntries((hotels ?? []).map((hotel) => [hotel.id, hotel.name])),
@@ -99,7 +104,7 @@ function CustomerHomeInner() {
     await api(`/api/menu/${item.id}/like`, { method: "POST" });
     await reloadMenu();
     if (query.trim()) {
-      setHits(await api(`/api/search?q=${encodeURIComponent(query.trim())}`));
+      setHits(await api(`/api/search?q=${encodeURIComponent(query.trim())}${geo ? `&${geo}` : ""}`));
     }
   }
 
@@ -167,6 +172,18 @@ function CustomerHomeInner() {
                 <Skeleton key={i} className="aspect-[4/3] w-[68vw] max-w-[240px] shrink-0 snap-start md:w-auto md:max-w-none" />
               ))}
             </div>
+          ) : !coords ? (
+            <EmptyState
+              title={locating ? t("home.locating") : t("home.needGps")}
+              body={t("home.needGpsBody")}
+              action={
+                locating ? undefined : (
+                  <button type="button" className="mt-3 text-sm font-semibold text-primary" onClick={() => void requestLocation()}>
+                    {t("map.allowLocation")}
+                  </button>
+                )
+              }
+            />
           ) : !menu?.length ? (
             <EmptyState title={t("home.noDishes")} body={t("home.noDishesBody")} />
           ) : (
@@ -205,18 +222,24 @@ function CustomerHomeInner() {
               <Skeleton key={i} className="h-64" />
             ))}
           </div>
+          ) : !coords ? (
+          <EmptyState
+            title={locating ? t("home.locating") : t("home.needGps")}
+            body={t("home.needGpsBody")}
+            action={
+              locating ? undefined : (
+                <button type="button" className="mt-3 text-sm font-semibold text-primary" onClick={() => void requestLocation()}>
+                  {t("map.allowLocation")}
+                </button>
+              )
+            }
+          />
         ) : !filteredHotels.length ? (
           <EmptyState title={t("home.noHotels")} body={t("home.noHotelsBody")} />
         ) : (
           <div className="mt-4 grid gap-4 md:grid-cols-2">
             {(listing ? filteredHotels : kitchens).map((hotel) => (
-              <RestaurantCard
-                key={hotel.id}
-                hotel={hotel}
-                onRated={(next) =>
-                  setHotels((current) => (current ?? []).map((row) => (row.id === next.id ? next : row)))
-                }
-              />
+              <RestaurantCard key={hotel.id} hotel={hotel} />
             ))}
           </div>
         )}
@@ -234,13 +257,7 @@ function CustomerHomeInner() {
           />
           <div className="grid gap-4 md:grid-cols-2">
             {stays.map((hotel) => (
-              <RestaurantCard
-                key={hotel.id}
-                hotel={hotel}
-                onRated={(next) =>
-                  setHotels((current) => (current ?? []).map((row) => (row.id === next.id ? next : row)))
-                }
-              />
+              <RestaurantCard key={hotel.id} hotel={hotel} />
             ))}
           </div>
         </section>

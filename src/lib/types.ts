@@ -68,12 +68,25 @@ export interface Hotel {
   rating: number;
   reviews: number;
   myRating?: number;
+  myComment?: string;
+  myImages?: string[];
   orderCount?: number;
   likeCount?: number;
   popularity?: number;
   categories: string[];
   menuCount?: number;
   roomCount?: number;
+}
+
+export interface HotelReview {
+  id: string;
+  hotelId: string;
+  userName: string;
+  rating: number;
+  comment: string;
+  images: string[];
+  createdAt: string;
+  mine?: boolean;
 }
 
 export interface Promotion {

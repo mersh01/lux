@@ -262,6 +262,7 @@ model Review {
   userId    String
   rating    Int
   comment   String   @default("")
+  images    String   @default("[]")
   createdAt DateTime @default(now())
 
   hotel Hotel @relation(fields: [hotelId], references: [id], onDelete: Cascade)

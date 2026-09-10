@@ -2,7 +2,7 @@ import { catchRoute, jsonError, readSession, requireSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { hotelDto, hotelInclude } from "@/lib/serializers";
 import { notifyUsers } from "@/lib/notify";
-import { viewerPlace, visibleInCity } from "@/lib/placeFilter";
+import { coordsFromUrl, livePlace, viewerPlace, visibleInCity } from "@/lib/placeFilter";
 import { sortHotels } from "@/lib/commerce";
 
 export async function GET(request: Request) {
@@ -11,16 +11,15 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const sort = searchParams.get("sort") || "famous";
     const dir = searchParams.get("dir") || "desc";
-    const lat = Number(searchParams.get("lat"));
-    const lng = Number(searchParams.get("lng"));
-    const viewer = await viewerPlace(session?.id ?? null);
+    const live = coordsFromUrl(request.url);
+    const viewer = livePlace(await viewerPlace(session?.id ?? null), live);
     const hotels = await prisma.hotel.findMany({
       include: hotelInclude,
       orderBy: { createdAt: "desc" },
     });
     const visible = hotels.filter((hotel) => visibleInCity(viewer, hotel));
     const dtos = await Promise.all(visible.map((hotel) => hotelDto(hotel, session?.id)));
-    return Response.json(sortHotels(dtos, sort, dir, Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : viewer));
+    return Response.json(sortHotels(dtos, sort, dir, live ?? viewer));
   } catch (error) {
     return catchRoute(error);
   }

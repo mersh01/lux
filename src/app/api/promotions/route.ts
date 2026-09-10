@@ -1,7 +1,7 @@
 import { catchRoute, jsonError, requireSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { promoDto } from "@/lib/serializers";
-import { viewerPlace, visibleInCity } from "@/lib/placeFilter";
+import { coordsFromUrl, livePlace, viewerPlace, visibleInCity } from "@/lib/placeFilter";
 
 const hotelSelect = { name: true, nameAm: true, nameOm: true, image: true, lat: true, lng: true, address: true };
 
@@ -37,7 +37,7 @@ export async function GET(request: Request) {
       include: { hotel: { select: hotelSelect } },
       orderBy: { startsAt: "desc" },
     });
-    const viewer = await viewerPlace(session?.id ?? null);
+    const viewer = livePlace(await viewerPlace(session?.id ?? null), coordsFromUrl(request.url));
     return Response.json(
       rows
         .filter((row) => row.startsAt <= now && row.endsAt >= now && visibleInCity(viewer, row.hotel))

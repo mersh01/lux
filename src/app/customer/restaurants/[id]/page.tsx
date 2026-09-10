@@ -9,6 +9,7 @@ import { Chip, EmptyState, Rating } from "@/components/ui/Primitives";
 import { DistanceChip } from "@/components/maps/DistanceChip";
 import { MapModal } from "@/components/maps/MapModal";
 import { StayDatePicker } from "@/components/booking/StayDatePicker";
+import { ReviewSection } from "@/components/reviews/ReviewSection";
 import { Button } from "@/components/ui/Button";
 import { api } from "@/lib/api";
 import { useApp, useQuery } from "@/lib/store";
@@ -24,12 +25,15 @@ export default function RestaurantPage() {
   const search = useSearchParams();
   const tableToken = search.get("table") || "";
   const router = useRouter();
-  const { refresh, cartCount, locale, t } = useApp();
+  const { refresh, cartCount, locale, t, coords } = useApp();
   const toast = useToast();
+  const geo = coords ? `${tableToken ? "&" : "?"}lat=${coords.lat}&lng=${coords.lng}` : "";
   const { data: hotel, setData: setHotel, error } = useQuery<Hotel>(
-    `/api/hotels/${params.id}${tableToken ? `?table=${tableToken}` : ""}`,
+    `/api/hotels/${params.id}${tableToken ? `?table=${tableToken}` : ""}${geo}`,
   );
-  const { data: menu, reload: reloadMenu } = useQuery<MenuItem[]>(`/api/menu?hotelId=${params.id}`);
+  const { data: menu, reload: reloadMenu } = useQuery<MenuItem[]>(
+    `/api/menu?hotelId=${params.id}${coords ? `&lat=${coords.lat}&lng=${coords.lng}` : ""}`,
+  );
   const { data: rooms, reload: reloadRooms } = useQuery<Room[]>(`/api/rooms?hotelId=${params.id}`);
   const { data: seated } = useQuery<{ table: DiningTable } | null>(
     tableToken ? `/api/tables?token=${tableToken}` : null,
@@ -91,18 +95,7 @@ export default function RestaurantPage() {
           <p className="mt-2 text-sm font-semibold text-primary">{t("table.seated", { name: seated.table.label })}</p>
         ) : null}
         <div className="mt-2 flex flex-wrap items-center gap-3 text-sm text-muted">
-          <Rating
-            value={hotel.rating}
-            reviews={hotel.reviews}
-            myRating={hotel.myRating}
-            onRate={async (rating) => {
-              const next = await api<Hotel>("/api/reviews", {
-                method: "POST",
-                body: JSON.stringify({ hotelId: hotel.id, rating }),
-              });
-              setHotel(next);
-            }}
-          />
+          <Rating value={hotel.rating} reviews={hotel.reviews} myRating={hotel.myRating} />
           <span>
             {t("packaging")}: {hotel.packaging}
           </span>
@@ -163,6 +156,7 @@ export default function RestaurantPage() {
             />
           </>
         ) : null}
+        <ReviewSection hotel={hotel} onHotel={setHotel} />
       </div>
       {cartCount > 0 ? (
         <Link

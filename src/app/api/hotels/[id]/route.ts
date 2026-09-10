@@ -1,7 +1,7 @@
 import { catchRoute, jsonError, readSession, requireSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { hotelDto, hotelInclude } from "@/lib/serializers";
-import { viewerPlace, visibleInCity } from "@/lib/placeFilter";
+import { coordsFromUrl, livePlace, viewerPlace, visibleInCity } from "@/lib/placeFilter";
 import { hotelActor } from "@/lib/hotelActor";
 import { assertPerm } from "@/lib/permissions";
 
@@ -17,7 +17,7 @@ export async function GET(request: Request, ctx: Ctx) {
     const seated = tableToken
       ? await prisma.diningTable.findFirst({ where: { token: tableToken, hotelId: id, active: true } })
       : null;
-    const viewer = await viewerPlace(session?.id ?? null);
+    const viewer = livePlace(await viewerPlace(session?.id ?? null), coordsFromUrl(request.url));
     if (!seated && !visibleInCity(viewer, hotel)) return jsonError("city.blocked", 404);
     return Response.json(await hotelDto(hotel, session?.id));
   } catch (error) {

@@ -1,5 +1,13 @@
 import { prisma } from "./prisma";
-import { CLAIM_RANGE_KM, cityRoles, sameCity, withinClaimRange } from "./geo";
+import { CLAIM_RANGE_KM, cityRoles, hasCoords, sameCity, withinClaimRange } from "./geo";
+
+type PlaceViewer = {
+  role?: string | null;
+  lat?: number | null;
+  lng?: number | null;
+  address?: string | null;
+  hotelId?: string | null;
+};
 
 export async function viewerPlace(userId?: string | null) {
   if (!userId) return null;
@@ -9,12 +17,24 @@ export async function viewerPlace(userId?: string | null) {
   });
 }
 
-export function visibleInCity(
-  viewer: { role?: string | null; lat?: number | null; lng?: number | null; address?: string | null } | null,
-  place: { lat?: number | null; lng?: number | null; address?: string | null },
-) {
+export function coordsFromUrl(url: string) {
+  const query = new URL(url).searchParams;
+  const lat = Number(query.get("lat"));
+  const lng = Number(query.get("lng"));
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || !lat || !lng) return null;
+  return { lat, lng };
+}
+
+export function livePlace(viewer: PlaceViewer | null, live?: { lat: number; lng: number } | null): PlaceViewer | null {
+  if (live) return { ...(viewer ?? {}), lat: live.lat, lng: live.lng, address: "" };
+  if (viewer && cityRoles(viewer.role)) return { ...viewer, lat: null, lng: null, address: "" };
+  return viewer;
+}
+
+export function visibleInCity(viewer: PlaceViewer | null, place: { lat?: number | null; lng?: number | null; address?: string | null }) {
   if (!viewer || !cityRoles(viewer.role)) return true;
-  return sameCity(viewer, place);
+  if (!hasCoords(viewer)) return false;
+  return sameCity({ lat: viewer.lat, lng: viewer.lng, address: "" }, place);
 }
 
 export function visibleJob(

@@ -87,9 +87,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setActiveOrderCount(data.activeOrderCount ?? 0);
     setUnreadNotifications(data.unreadNotifications ?? 0);
     setNeedsSetup(data.needsSetup);
-    if (data.user?.lat && data.user?.lng) {
-      setCoords((current) => current ?? { lat: data.user!.lat!, lng: data.user!.lng! });
-    }
   }, []);
 
   const refresh = useCallback(async () => {
@@ -133,7 +130,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       try {
         const data = await api<MeResponse>("/api/auth/me", {
           method: "PATCH",
-          body: JSON.stringify(label ? { ...point, address: label } : point),
+          body: JSON.stringify(point),
         });
         applyMe(data);
       } catch {

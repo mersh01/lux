@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AppHeader } from "@/components/layout/AppShell";
 import { Button } from "@/components/ui/Button";
-import { Card, EmptyState, Rating, StatusBadge } from "@/components/ui/Primitives";
+import { ReviewComposer } from "@/components/reviews/ReviewSection";
+import { Card, EmptyState, StatusBadge } from "@/components/ui/Primitives";
 import { api } from "@/lib/api";
 import { formatMoney, formatRelativeTime } from "@/lib/format";
 import { isMsgKey, pickLocalized, type MsgKey } from "@/lib/i18n";
@@ -155,21 +156,12 @@ export default function OrdersPage() {
                 ) : null}
                 {order.status === "completed" ? (
                   <div className="mt-4">
-                    <p className="mb-1 text-sm font-medium">{t("orders.rate")}</p>
-                    <Rating
-                      value={0}
-                      onRate={async (rating) => {
-                        setError(null);
-                        try {
-                          await api("/api/reviews", {
-                            method: "POST",
-                            body: JSON.stringify({ hotelId: order.hotelId, rating }),
-                          });
-                          await reload();
-                          await refresh();
-                        } catch {
-                          setError(t("ui.errorBody"));
-                        }
+                    <p className="mb-2 text-sm font-medium">{t("orders.rate")}</p>
+                    <ReviewComposer
+                      hotelId={order.hotelId}
+                      onSaved={() => {
+                        void reload();
+                        void refresh();
                       }}
                     />
                   </div>

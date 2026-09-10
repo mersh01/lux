@@ -426,13 +426,12 @@ export function Guard({
 }
 
 export function LocationLine() {
-  const { user, placeLabel, locating, requestLocation, t } = useApp();
-  const area = placeLabel || user?.address?.split(",").slice(0, 2).join(", ").trim();
+  const { placeLabel, locating, requestLocation, t } = useApp();
   return (
     <button type="button" onClick={() => void requestLocation()} className="min-w-0 text-left">
       <p className="hidden text-[11px] uppercase tracking-[0.12em] text-header-ink/55 sm:block">{t("home.deliveringTo")}</p>
       <p className="truncate text-sm font-medium">
-        {locating && !placeLabel ? t("home.locating") : area || t("address.unset")}
+        {locating && !placeLabel ? t("home.locating") : placeLabel || t("home.needGps")}
       </p>
     </button>
   );

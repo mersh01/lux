@@ -1,7 +1,7 @@
 import { catchRoute, jsonError, requireSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { hotelIdFor, menuDto } from "@/lib/serializers";
-import { viewerPlace, visibleInCity } from "@/lib/placeFilter";
+import { coordsFromUrl, livePlace, viewerPlace, visibleInCity } from "@/lib/placeFilter";
 import { hotelActor } from "@/lib/hotelActor";
 import { assertPerm } from "@/lib/permissions";
 
@@ -27,7 +27,7 @@ export async function GET(request: Request) {
       orderBy: popular ? { likes: { _count: "desc" } } : { createdAt: "desc" },
       ...(popular ? { take: 8 } : {}),
     });
-    const viewer = await viewerPlace(session?.id ?? null);
+    const viewer = livePlace(await viewerPlace(session?.id ?? null), coordsFromUrl(request.url));
     const visible = items.filter((item) => {
       if (!visibleInCity(viewer, item.hotel)) return false;
       if (item.hotel.comingSoon && session?.role !== "hotel_owner" && session?.role !== "hotel_staff" && session?.role !== "admin") {
