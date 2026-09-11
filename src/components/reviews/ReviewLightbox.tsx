@@ -87,10 +87,12 @@ export function ReviewLightbox({
             <p className="font-semibold">{photo.userName}</p>
             <p className="text-sm text-white/70">{t("reviews.of", { current: index + 1, total: photos.length })}</p>
           </div>
-          <div className="mt-1 flex flex-wrap items-center gap-3 text-sm text-white/80">
-            <Rating value={photo.rating} compact />
-            <span>{formatRelativeTime(photo.createdAt)}</span>
-          </div>
+          {photo.rating > 0 || photo.createdAt ? (
+            <div className="mt-1 flex flex-wrap items-center gap-3 text-sm text-white/80">
+              {photo.rating > 0 ? <Rating value={photo.rating} compact /> : null}
+              {photo.createdAt ? <span>{formatRelativeTime(photo.createdAt)}</span> : null}
+            </div>
+          ) : null}
           {photo.comment ? <p className="mt-2 text-sm leading-relaxed text-white/90">{photo.comment}</p> : null}
         </div>
       </div>

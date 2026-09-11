@@ -51,18 +51,18 @@ export function StarRating({
 
   if (compact && !onRate) {
     return (
-      <span className="inline-flex items-center gap-1 text-sm text-ink">
+      <span className="pointer-events-none inline-flex items-center gap-1 text-sm text-ink">
         <AverageStar fill={average > 0 ? 1 : 0} size={14} />
-        {average.toFixed(1)}
+        {average > 0 ? average.toFixed(1) : "—"}
       </span>
     );
   }
 
   return (
     <div
-      className="flex items-center gap-2 text-sm text-muted"
-      onClick={(event) => event.stopPropagation()}
-      onKeyDown={(event) => event.stopPropagation()}
+      className={`flex items-center gap-2 text-sm text-muted ${onRate ? "" : "pointer-events-none"}`}
+      onClick={onRate ? (event) => event.stopPropagation() : undefined}
+      onKeyDown={onRate ? (event) => event.stopPropagation() : undefined}
     >
       <span
         className="inline-flex items-center"

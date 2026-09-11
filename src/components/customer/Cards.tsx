@@ -88,12 +88,7 @@ export function RestaurantCard({
             ) : null}
           </div>
           <div className="p-4">
-            <div className="flex items-start justify-between gap-3">
-              <h3 className="text-lg font-semibold tracking-tight">{name}</h3>
-              <span className="shrink-0 text-sm font-semibold text-star">
-                {hotel.rating ? `${hotel.rating.toFixed(1)} ★` : "—"}
-              </span>
-            </div>
+            <h3 className="text-lg font-semibold tracking-tight">{name}</h3>
             <p className="mt-1 line-clamp-2 text-sm text-muted">
               {hotel.comingSoon
                 ? t("comingSoon")
@@ -103,7 +98,7 @@ export function RestaurantCard({
               <span>{stay && food ? `${t("home.catRestaurants")} · ${t("home.catHotels")}` : stay ? t("home.catHotels") : t("home.catRestaurants")}</span>
             </div>
             <div className="mt-3 flex items-center justify-between gap-3">
-              <Rating value={hotel.rating} reviews={hotel.reviews} />
+              <Rating value={hotel.rating} reviews={hotel.reviews} compact />
               <DistanceChip
                 to={hasCoords(hotel) ? { lat: hotel.lat!, lng: hotel.lng! } : null}
                 area={hotel.address}

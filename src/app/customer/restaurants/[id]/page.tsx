@@ -11,6 +11,7 @@ import { MapModal } from "@/components/maps/MapModal";
 import { StayDatePicker } from "@/components/booking/StayDatePicker";
 import { RestaurantReviews } from "@/components/reviews/RestaurantReviews";
 import { Button } from "@/components/ui/Button";
+import { Modal } from "@/components/ui/Modal";
 import { api } from "@/lib/api";
 import { useApp, useQuery } from "@/lib/store";
 import { useToast } from "@/components/ui/Toast";
@@ -108,9 +109,7 @@ export default function RestaurantPage() {
           <p className="mt-2 text-sm font-semibold text-primary">{t("table.seated", { name: seated.table.label })}</p>
         ) : null}
         <div className="mt-2 flex flex-wrap items-center gap-3 text-sm text-muted">
-          <button type="button" className="text-left" onClick={() => setTab("reviews")}>
-            <Rating value={hotel.rating} reviews={hotel.reviews} myRating={hotel.myRating} />
-          </button>
+          <Rating value={hotel.rating} reviews={hotel.reviews} />
           <span>
             {t("packaging")}: {hotel.packaging}
           </span>
@@ -171,7 +170,7 @@ export default function RestaurantPage() {
 
         {tab === "reviews" ? (
           <section id="rest-panel-reviews" role="tabpanel" aria-labelledby="rest-tab-reviews" className="mt-5">
-            <RestaurantAbout hotel={hotel} onOpenMap={() => setMapOpen(true)} />
+            <RestaurantAbout hotel={hotel} />
             <RestaurantReviews hotel={hotel} onHotel={setHotel} />
           </section>
         ) : null}
@@ -241,7 +240,7 @@ export default function RestaurantPage() {
   );
 }
 
-function RestaurantAbout({ hotel, onOpenMap }: { hotel: Hotel; onOpenMap: () => void }) {
+function RestaurantAbout({ hotel }: { hotel: Hotel }) {
   const { t, locale } = useApp();
   const description = pickLocalized(locale, hotel.description, hotel.descriptionAm, hotel.descriptionOm);
   const services = [
@@ -255,19 +254,6 @@ function RestaurantAbout({ hotel, onOpenMap }: { hotel: Hotel; onOpenMap: () => 
       <div>
         <h2 className="text-lg font-semibold">{t("rest.about")}</h2>
         <p className="mt-2 text-sm leading-relaxed">{description || t("rest.noDescription")}</p>
-      </div>
-      <div className="rounded-lg border border-line bg-surface p-4">
-        <p className="font-semibold">{hotel.address}</p>
-        <p className="mt-1 text-sm text-muted">
-          {t("packaging")}: {hotel.packaging}
-        </p>
-        <div className="mt-3">
-          <DistanceChip
-            to={hotel.lat && hotel.lng ? { lat: hotel.lat, lng: hotel.lng } : null}
-            area={hotel.address}
-            onClick={onOpenMap}
-          />
-        </div>
       </div>
       {services.length ? (
         <div>
@@ -290,119 +276,159 @@ function BookRoomForm({ rooms, onBooked }: { rooms: Room[]; onBooked: () => void
   const toast = useToast();
   const { data: pay } = useQuery<{ methods: PaymentMethod[] }>("/api/payments");
   const [error, setError] = useState<string | null>(null);
-  const [roomId, setRoomId] = useState(rooms[0]?.id ?? "");
+  const [busy, setBusy] = useState(false);
+  const [roomId, setRoomId] = useState("");
+  const [bookingOpen, setBookingOpen] = useState(false);
   const [stay, setStay] = useState({ checkIn: "", checkOut: "" });
   const [method, setMethod] = useState<PaymentMethod>("cash");
   const methods = pay?.methods?.length ? pay.methods : (["cash"] as PaymentMethod[]);
-  const selected = rooms.find((room) => room.id === roomId) ?? rooms[0];
+  const selected = rooms.find((room) => room.id === roomId);
 
   useEffect(() => {
-    if (!rooms.some((room) => room.id === roomId)) setRoomId(rooms[0]?.id ?? "");
+    if (roomId && !rooms.some((room) => room.id === roomId)) {
+      setRoomId("");
+      setBookingOpen(false);
+    }
   }, [rooms, roomId]);
+
+  function pickRoom(id: string) {
+    setRoomId(id);
+    setStay({ checkIn: "", checkOut: "" });
+    setError(null);
+    setBookingOpen(true);
+  }
+
+  async function submit() {
+    if (!selected) return;
+    setError(null);
+    if (!stayIsOpen(stay.checkIn, stay.checkOut, selected.bookedRanges ?? [])) {
+      setError(t("book.overlap"));
+      return;
+    }
+    setBusy(true);
+    try {
+      const booking = await api<Booking>("/api/bookings", {
+        method: "POST",
+        body: JSON.stringify({
+          roomId: selected.id,
+          checkIn: stay.checkIn,
+          checkOut: stay.checkOut,
+          paymentMethod: method,
+        }),
+      });
+      toast(
+        `${t("book.booked")} · ${t(`pay.${booking.paymentMethod ?? method}` as MsgKey)} · ${t(`pay.${booking.paymentStatus ?? "unpaid"}` as MsgKey)}`,
+      );
+      setBookingOpen(false);
+      onBooked();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Booking failed";
+      setError(isMsgKey(message) ? t(message) : message);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   if (rooms.length === 0) {
     return <EmptyState title={t("book.none")} body={t("rest.emptyBody")} />;
   }
 
   return (
-    <form
-      className="grid gap-3 rounded-lg bg-surface p-4 shadow-card md:grid-cols-2"
-      onSubmit={async (event) => {
-        event.preventDefault();
-        const form = new FormData(event.currentTarget);
-        setError(null);
-        try {
-          const checkIn = String(form.get("checkIn"));
-          const checkOut = String(form.get("checkOut"));
-          if (!stayIsOpen(checkIn, checkOut, selected?.bookedRanges ?? [])) {
-            setError(t("book.overlap"));
-            return;
-          }
-          const booking = await api<Booking>("/api/bookings", {
-            method: "POST",
-            body: JSON.stringify({
-              roomId,
-              checkIn,
-              checkOut,
-              paymentMethod: method,
-            }),
-          });
-          toast(
-            `${t("book.booked")} · ${t(`pay.${booking.paymentMethod ?? method}` as MsgKey)} · ${t(`pay.${booking.paymentStatus ?? "unpaid"}` as MsgKey)}`,
-          );
-          onBooked();
-        } catch (err) {
-          const message = err instanceof Error ? err.message : "Booking failed";
-          setError(isMsgKey(message) ? t(message) : message);
-        }
-      }}
-    >
-      <div className="md:col-span-2">
-        <p className="mb-2 text-sm font-medium">{t("book.chooseRoom")}</p>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {rooms.map((room) => {
-            const active = room.id === (selected?.id ?? roomId);
-            const nextOpen = firstOpenNight(blockedNights(room.bookedRanges ?? []), todayStamp());
-            return (
-              <button
-                key={room.id}
-                type="button"
-                onClick={() => setRoomId(room.id)}
-                className={`overflow-hidden rounded-lg border text-left ${
-                  active ? "border-header ring-2 ring-header/30" : "border-line"
-                }`}
-              >
-                {room.image ? (
-                  <img src={room.image} alt="" className="h-36 w-full object-cover" />
-                ) : (
-                  <div className="grid h-28 place-items-center bg-surface-muted text-sm text-muted">{t("hotel.photo")}</div>
-                )}
-                <div className="p-3">
-                  <p className="font-semibold">{room.type}</p>
-                  <p className="text-sm text-muted">
-                    {t("nav.rooms")} {room.number} · {room.capacity} {t("hotel.guests").toLowerCase()}
-                  </p>
-                  <p className="mt-1 text-sm font-semibold">{t("hotel.nightlyRate")} · ETB {room.price.toFixed(2)}</p>
-                  {nextOpen && nextOpen > todayStamp() ? (
-                    <p className="mt-1 text-xs text-muted">{t("book.availableFrom", { date: nextOpen })}</p>
-                  ) : (
-                    <p className="mt-1 text-xs text-muted">{t("status.available")}</p>
-                  )}
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-      <StayDatePicker
-        key={selected?.id ?? roomId}
-        roomId={selected?.id ?? roomId}
-        ranges={selected?.bookedRanges ?? []}
-        enabled={Boolean(selected)}
-        onStay={(checkIn, checkOut) => setStay({ checkIn, checkOut })}
-      />
-      <div className="md:col-span-2">
-        <p className="mb-2 text-sm font-medium">{t("checkout.payHow")}</p>
-        <div className="grid gap-2 sm:grid-cols-2">
-          {methods.map((id) => (
+    <div>
+      <p className="mb-3 text-sm text-muted">{t("book.tapRoom")}</p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {rooms.map((room) => {
+          const nextOpen = firstOpenNight(blockedNights(room.bookedRanges ?? []), todayStamp());
+          return (
             <button
-              key={id}
+              key={room.id}
               type="button"
-              onClick={() => setMethod(id)}
-              className={`rounded-md border px-4 py-3 text-left text-sm font-medium ${
-                method === id ? "border-header bg-header text-header-ink" : "border-line"
-              }`}
+              onClick={() => pickRoom(room.id)}
+              className="overflow-hidden rounded-lg border border-line bg-surface text-left shadow-card transition-colors hover:border-header"
             >
-              {id === "cash" ? t("book.payHotel") : t(`checkout.${id}` as "checkout.cash")}
+              {room.image ? (
+                <img src={room.image} alt="" className="h-36 w-full object-cover" />
+              ) : (
+                <div className="grid h-28 place-items-center bg-surface-muted text-sm text-muted">{t("hotel.photo")}</div>
+              )}
+              <div className="p-3">
+                <p className="font-semibold">{room.type}</p>
+                <p className="text-sm text-muted">
+                  {t("nav.rooms")} {room.number} · {room.capacity} {t("hotel.guests").toLowerCase()}
+                </p>
+                <p className="mt-1 text-sm font-semibold">
+                  {t("hotel.nightlyRate")} · ETB {room.price.toFixed(2)}
+                </p>
+                {nextOpen && nextOpen > todayStamp() ? (
+                  <p className="mt-1 text-xs text-muted">{t("book.availableFrom", { date: nextOpen })}</p>
+                ) : (
+                  <p className="mt-1 text-xs text-muted">{t("status.available")}</p>
+                )}
+              </div>
             </button>
-          ))}
-        </div>
-        <p className="mt-2 text-sm text-muted">{method === "cash" ? t("book.payHotel") : t("checkout.digitalHint")}</p>
+          );
+        })}
       </div>
-      {error ? <p className="text-sm text-badge md:col-span-2">{error}</p> : null}
-      <Button className="md:col-span-2" disabled={!stayIsOpen(stay.checkIn, stay.checkOut, selected?.bookedRanges ?? [])}>
-        {t("book.submit")}
-      </Button>
-    </form>
+      <Modal
+        open={bookingOpen && Boolean(selected)}
+        title={t("book.pickDates")}
+        onClose={() => setBookingOpen(false)}
+        wide
+        footer={
+          <Button
+            className="w-full"
+            disabled={busy || !selected || !stayIsOpen(stay.checkIn, stay.checkOut, selected?.bookedRanges ?? [])}
+            onClick={() => void submit()}
+          >
+            {t("book.submit")}
+          </Button>
+        }
+      >
+        {selected ? (
+          <div className="space-y-4">
+            <div className="flex gap-3">
+              {selected.image ? (
+                <img src={selected.image} alt="" className="h-20 w-24 rounded-md object-cover" />
+              ) : null}
+              <div>
+                <p className="font-semibold">{selected.type}</p>
+                <p className="text-sm text-muted">
+                  {t("nav.rooms")} {selected.number} · {selected.capacity} {t("hotel.guests").toLowerCase()}
+                </p>
+                <p className="mt-1 text-sm font-semibold">
+                  {t("hotel.nightlyRate")} · ETB {selected.price.toFixed(2)}
+                </p>
+              </div>
+            </div>
+            <StayDatePicker
+              key={selected.id}
+              roomId={selected.id}
+              ranges={selected.bookedRanges ?? []}
+              enabled
+              onStay={(checkIn, checkOut) => setStay({ checkIn, checkOut })}
+            />
+            <div>
+              <p className="mb-2 text-sm font-medium">{t("checkout.payHow")}</p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {methods.map((id) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setMethod(id)}
+                    className={`rounded-md border px-4 py-3 text-left text-sm font-medium ${
+                      method === id ? "border-header bg-header text-header-ink" : "border-line"
+                    }`}
+                  >
+                    {id === "cash" ? t("book.payHotel") : t(`checkout.${id}` as "checkout.cash")}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-2 text-sm text-muted">{method === "cash" ? t("book.payHotel") : t("checkout.digitalHint")}</p>
+            </div>
+            {error ? <p className="text-sm text-badge">{error}</p> : null}
+          </div>
+        ) : null}
+      </Modal>
+    </div>
   );
 }
