@@ -65,6 +65,7 @@ export default function ReviewsPage() {
         <div className="-mx-4 lg:-mx-6">
           {groups.map((group) => {
             const latest = group[0];
+            if (!latest) return null;
             const name = pickLocalized(locale, latest.hotelName ?? "", latest.hotelNameAm, latest.hotelNameOm);
             const average = group.reduce((sum, review) => sum + review.rating, 0) / group.length;
             return (

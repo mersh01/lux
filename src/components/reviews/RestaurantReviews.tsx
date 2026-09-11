@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/Button";
 import { EmptyState, Skeleton } from "@/components/ui/Primitives";
 import {
@@ -19,15 +18,16 @@ import type { Hotel, ReviewHub } from "@/lib/types";
 export function RestaurantReviews({
   hotel,
   onHotel,
+  openComments = false,
 }: {
   hotel: Hotel;
   onHotel: (next: Hotel) => void;
+  openComments?: boolean;
 }) {
   const { t, locale, coords } = useApp();
   const toast = useToast();
-  const search = useSearchParams();
   const [limit, setLimit] = useState(20);
-  const [commentsOpen, setCommentsOpen] = useState(search.get("comments") === "1");
+  const [commentsOpen, setCommentsOpen] = useState(openComments);
   const [photosOpen, setPhotosOpen] = useState(false);
   const [photoStart, setPhotoStart] = useState<string | undefined>();
   const geo = coords ? `&lat=${coords.lat}&lng=${coords.lng}` : "";

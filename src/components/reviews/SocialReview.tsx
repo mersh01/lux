@@ -14,7 +14,7 @@ import { useApp } from "@/lib/store";
 import { useToast } from "@/components/ui/Toast";
 import type { Hotel, HotelReview, ReviewPhoto } from "@/lib/types";
 
-export function uniquePhotos(...groups: Array<string[] | undefined>) {
+export function uniquePhotos(...groups: Array<Array<string | undefined> | undefined>) {
   const seen = new Set<string>();
   const photos: string[] = [];
   for (const group of groups) {

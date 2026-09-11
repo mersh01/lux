@@ -170,7 +170,7 @@ export default function RestaurantPage() {
 
         {tab === "reviews" ? (
           <section id="rest-panel-reviews" role="tabpanel" aria-labelledby="rest-tab-reviews">
-            <RestaurantReviews hotel={hotel} onHotel={setHotel} />
+            <RestaurantReviews hotel={hotel} onHotel={setHotel} openComments={search.get("comments") === "1"} />
           </section>
         ) : null}
 
