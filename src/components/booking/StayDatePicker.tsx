@@ -119,7 +119,23 @@ export function StayDatePicker({
   }
 
   const nights = nightsBetween(checkIn, checkOut);
-  const months = [cursor, nextCursor];
+  const swipeX = useRef<number | null>(null);
+  const monthTitle = new Date(cursor.year, cursor.month, 1).toLocaleDateString(DATE_LOCALE[locale], {
+    month: "long",
+    year: "numeric",
+  });
+
+  function onSwipeStart(clientX: number) {
+    swipeX.current = clientX;
+  }
+
+  function onSwipeEnd(clientX: number) {
+    if (swipeX.current == null) return;
+    const dx = clientX - swipeX.current;
+    swipeX.current = null;
+    if (dx <= -40 && canNext && enabled) setCursor((current) => shiftMonth(current, 1));
+    if (dx >= 40 && canPrev && enabled) setCursor((current) => shiftMonth(current, -1));
+  }
 
   return (
     <div className="md:col-span-2">
@@ -151,6 +167,7 @@ export function StayDatePicker({
           >
             <ChevronLeft size={18} />
           </button>
+          <p className="text-sm font-semibold capitalize">{monthTitle}</p>
           <button
             type="button"
             className="grid h-9 w-9 place-items-center rounded-md border border-line disabled:opacity-30"
@@ -161,23 +178,29 @@ export function StayDatePicker({
             <ChevronRight size={18} />
           </button>
         </div>
-        <div className="grid gap-6 md:grid-cols-2">
-          {months.map((month) => (
-            <MonthGrid
-              key={`${month.year}-${month.month}`}
-              year={month.year}
-              month={month.month}
-              locale={locale}
-              t={t}
-              today={today}
-              blocked={blocked}
-              checkIn={checkIn}
-              checkOut={checkOut}
-              enabled={enabled}
-              dayEnabled={dayEnabled}
-              onPick={onPick}
-            />
-          ))}
+        <div
+          className="touch-pan-y"
+          onPointerDown={(event) => {
+            if (event.pointerType === "mouse" && event.buttons !== 1) return;
+            onSwipeStart(event.clientX);
+          }}
+          onPointerUp={(event) => onSwipeEnd(event.clientX)}
+          onPointerCancel={() => {
+            swipeX.current = null;
+          }}
+        >
+          <MonthGrid
+            year={cursor.year}
+            month={cursor.month}
+            t={t}
+            today={today}
+            blocked={blocked}
+            checkIn={checkIn}
+            checkOut={checkOut}
+            enabled={enabled}
+            dayEnabled={dayEnabled}
+            onPick={onPick}
+          />
         </div>
         <div className="mt-3 flex flex-wrap gap-3 text-xs text-muted">
           <span className="inline-flex items-center gap-1.5">
@@ -195,7 +218,6 @@ export function StayDatePicker({
 function MonthGrid({
   year,
   month,
-  locale,
   t,
   today,
   blocked,
@@ -207,7 +229,6 @@ function MonthGrid({
 }: {
   year: number;
   month: number;
-  locale: Locale;
   t: (key: MsgKey, vars?: Record<string, string | number>) => string;
   today: string;
   blocked: Set<string>;
@@ -217,12 +238,10 @@ function MonthGrid({
   dayEnabled: (day: string) => boolean;
   onPick: (day: string) => void;
 }) {
-  const title = new Date(year, month, 1).toLocaleDateString(DATE_LOCALE[locale], { month: "long", year: "numeric" });
   const cells = monthCells(year, month);
 
   return (
     <div>
-      <p className="mb-2 text-center text-sm font-semibold capitalize">{title}</p>
       <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-medium text-muted">
         {WEEKDAYS.map((key) => (
           <span key={key}>{t(key)}</span>

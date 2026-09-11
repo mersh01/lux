@@ -62,8 +62,8 @@ function navFor(
       { href: "/customer/reviews", label: t("nav.reviews"), icon: Star, mobile: true },
       { href: "/customer/orders", label: t("nav.orders"), icon: ClipboardList, badge: badgeLabel(activeOrders), mobile: true },
       { href: "/customer/favorites", label: t("nav.favorites"), icon: Heart, mobile: true },
-      { href: "/customer/profile", label: t("nav.profile"), icon: UserRound, mobile: true },
-      { href: "/customer/bookings", label: t("nav.bookings"), icon: Bookmark },
+      { href: "/customer/bookings", label: t("nav.bookings"), icon: Bookmark, mobile: true },
+      { href: "/customer/profile", label: t("nav.profile"), icon: UserRound },
       { href: "/customer/cart", label: t("nav.cart"), icon: ShoppingCart, badge: badgeLabel(cartCount) },
     ];
   }
@@ -184,7 +184,9 @@ function MobileMoreSheet({
 }
 
 function splitMobileNav(items: NavItem[]) {
-  const extras = items.filter((item) => !item.mobile && item.href !== "/customer/cart");
+  const extras = items.filter(
+    (item) => !item.mobile && item.href !== "/customer/cart" && !item.href.endsWith("/profile"),
+  );
   const primaries = items.filter((item) => item.mobile);
   if (extras.length === 0 && primaries.length <= 5) {
     return { mobileItems: primaries, moreItems: [] as NavItem[] };
@@ -444,7 +446,7 @@ export function CustomerTopBar() {
     <header className="border-b border-white/10 bg-header text-header-ink">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3.5 lg:px-6">
         <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-          <Logo href="/customer" light />
+          <Logo href="/customer/profile" light />
           <LocationLine />
         </div>
         <div className="flex shrink-0 items-center gap-1">

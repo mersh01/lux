@@ -44,7 +44,6 @@ export function ReviewCard({
   onOpenPhoto?: (src: string) => void;
 }) {
   const { t, locale } = useApp();
-  const dateLocale = locale === "am" ? "am-ET" : locale === "om" ? "om-ET" : "en-US";
   const hotelName = pickLocalized(locale, review.hotelName ?? "", review.hotelNameAm, review.hotelNameOm);
 
   return (
@@ -60,9 +59,6 @@ export function ReviewCard({
             {review.mine ? t("reviews.your") : review.userName}
           </p>
         </div>
-        <p className="text-xs text-muted">
-          {new Date(review.createdAt).toLocaleDateString(dateLocale, { year: "numeric", month: "short", day: "numeric" })}
-        </p>
       </div>
       <div className="mt-1">
         <Rating value={review.rating} compact />
@@ -79,6 +75,7 @@ export function ReviewComposer({
   initialComment = "",
   initialImages = [],
   mode = "full",
+  autoPhoto = false,
   onSaved,
   onCancel,
 }: {
@@ -87,6 +84,7 @@ export function ReviewComposer({
   initialComment?: string;
   initialImages?: string[];
   mode?: "rate" | "comment" | "full";
+  autoPhoto?: boolean;
   onSaved?: (next: Hotel) => void;
   onCancel?: () => void;
 }) {
@@ -104,6 +102,10 @@ export function ReviewComposer({
     setComment(initialComment);
     setImages(imageKey ? imageKey.split("\n") : []);
   }, [initialRating, initialComment, imageKey]);
+
+  useEffect(() => {
+    if (autoPhoto) fileRef.current?.click();
+  }, [autoPhoto]);
 
   async function addFiles(files: FileList | null) {
     if (!files?.length) return;

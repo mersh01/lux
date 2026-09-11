@@ -2,7 +2,7 @@
 
 import { AppHeader } from "@/components/layout/AppShell";
 import { LocationGate } from "@/components/maps/LocationGate";
-import { ReviewCard } from "@/components/reviews/ReviewSection";
+import { SocialReviewPost } from "@/components/reviews/SocialReview";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/Primitives";
 import { useApp, useQuery } from "@/lib/store";
@@ -15,16 +15,18 @@ export default function ReviewsPage() {
   const geo = coords ? `?lat=${coords.lat}&lng=${coords.lng}` : "";
   const { data: reviews } = useQuery<HotelReview[]>(coords ? `/api/reviews${geo}` : null);
   const [openPhoto, setOpenPhoto] = useState<string | null>(null);
-  const commented = (reviews ?? []).filter((review) => review.comment.trim());
+  const commented = (reviews ?? []).filter((review) => review.comment.trim() || review.images?.length || review.hotelImage);
 
   return (
     <>
       <div className="-mx-4 -mt-4 mb-4 lg:-mx-6 lg:mb-6">
         <AppHeader title={t("nav.reviews")} backHref="/customer" />
       </div>
-      <p className="mb-4 text-sm text-muted">{t("reviews.pageBody")}</p>
       {!coords ? (
-        <LocationGate />
+        <div className="px-0">
+          <p className="mb-4 text-sm text-muted">{t("reviews.pageBody")}</p>
+          <LocationGate />
+        </div>
       ) : commented.length === 0 ? (
         <EmptyState
           title={t("reviews.empty")}
@@ -36,9 +38,9 @@ export default function ReviewsPage() {
           }
         />
       ) : (
-        <div className="grid gap-3">
+        <div className="-mx-4 lg:-mx-6">
           {commented.map((review) => (
-            <ReviewCard key={review.id} review={review} onOpenPhoto={setOpenPhoto} />
+            <SocialReviewPost key={review.id} review={review} onOpenPhoto={setOpenPhoto} />
           ))}
         </div>
       )}

@@ -169,8 +169,7 @@ export default function RestaurantPage() {
         </div>
 
         {tab === "reviews" ? (
-          <section id="rest-panel-reviews" role="tabpanel" aria-labelledby="rest-tab-reviews" className="mt-5">
-            <RestaurantAbout hotel={hotel} />
+          <section id="rest-panel-reviews" role="tabpanel" aria-labelledby="rest-tab-reviews">
             <RestaurantReviews hotel={hotel} onHotel={setHotel} />
           </section>
         ) : null}
@@ -235,37 +234,6 @@ export default function RestaurantPage() {
             </span>
           </span>
         </Link>
-      ) : null}
-    </div>
-  );
-}
-
-function RestaurantAbout({ hotel }: { hotel: Hotel }) {
-  const { t, locale } = useApp();
-  const description = pickLocalized(locale, hotel.description, hotel.descriptionAm, hotel.descriptionOm);
-  const services = [
-    hotel.acceptsDelivery !== false ? t("checkout.delivery") : null,
-    hotel.acceptsPickup !== false ? t("type.pickup") : null,
-    hotel.acceptsDineIn !== false ? t("type.dine-in") : null,
-  ].filter((label): label is string => Boolean(label));
-
-  return (
-    <div className="space-y-5">
-      <div>
-        <h2 className="text-lg font-semibold">{t("rest.about")}</h2>
-        <p className="mt-2 text-sm leading-relaxed">{description || t("rest.noDescription")}</p>
-      </div>
-      {services.length ? (
-        <div>
-          <h3 className="text-sm font-semibold">{t("rest.services")}</h3>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {services.map((label) => (
-              <span key={label} className="rounded-full bg-surface-muted px-3 py-1.5 text-sm">
-                {label}
-              </span>
-            ))}
-          </div>
-        </div>
       ) : null}
     </div>
   );
