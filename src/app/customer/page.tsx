@@ -13,7 +13,6 @@ import {
 import { CustomerTopBar } from "@/components/layout/AppShell";
 import { DishCard, PromoStrip, RestaurantCard, SearchHits } from "@/components/customer/Cards";
 import { LocationGate } from "@/components/maps/LocationGate";
-import { HomeRateStrip } from "@/components/reviews/HomeRateStrip";
 import { EmptyState, SearchInput, SectionHeader, Skeleton } from "@/components/ui/Primitives";
 import { SortBar, type RestaurantSort } from "@/components/ui/SortBar";
 import { api } from "@/lib/api";
@@ -41,7 +40,7 @@ function CustomerHomeInner() {
   const [dir, setDir] = useState<"asc" | "desc">("desc");
   const geo = coords ? `lat=${coords.lat}&lng=${coords.lng}` : "";
   const hotelQuery = coords ? `/api/hotels?sort=${sort}&dir=${dir}&${geo}` : null;
-  const { data: hotels, setData: setHotels, loading: hotelsLoading } = useQuery<HotelType[]>(hotelQuery);
+  const { data: hotels, loading: hotelsLoading } = useQuery<HotelType[]>(hotelQuery);
   const { data: menu, reload: reloadMenu, loading: menuLoading } = useQuery<MenuItem[]>(
     coords ? `/api/menu?popular=1&${geo}` : null,
   );
@@ -158,35 +157,6 @@ function CustomerHomeInner() {
           </Link>
         ))}
       </div>
-
-      {!listing ? (
-        <section className="mt-5 md:mt-8">
-          <SectionHeader
-            title={t("home.rateNearby")}
-            action={
-              <Link href="/customer/reviews" className="text-sm font-medium text-primary">
-                {t("home.seeAll")}
-              </Link>
-            }
-          />
-          {!coords ? (
-            <LocationGate />
-          ) : hotelsLoading && !hotels ? (
-            <div className="no-scrollbar flex gap-3 overflow-x-auto">
-              {Array.from({ length: 3 }).map((_, i) => (
-                <Skeleton key={i} className="h-48 w-[72vw] max-w-[260px] shrink-0" />
-              ))}
-            </div>
-          ) : !kitchens.length ? (
-            <EmptyState title={t("home.noHotels")} body={t("home.noHotelsBody")} />
-          ) : (
-            <HomeRateStrip
-              hotels={kitchens}
-              onRated={(next) => setHotels((current) => (current ?? []).map((row) => (row.id === next.id ? next : row)))}
-            />
-          )}
-        </section>
-      ) : null}
 
       {promos && promos.length > 0 && !listing ? (
         <section className="mt-5 md:mt-8">

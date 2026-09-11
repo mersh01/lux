@@ -49,11 +49,11 @@ export default function RestaurantPage() {
   const [category, setCategory] = useState<(typeof CATEGORIES)[number]>("All");
   const [mapOpen, setMapOpen] = useState(false);
   const requestedTab = search.get("tab");
-  const [tab, setTabState] = useState<"about" | "reviews" | "menu">(
-    requestedTab === "about" || requestedTab === "reviews" ? requestedTab : "menu",
+  const [tab, setTabState] = useState<"reviews" | "menu">(
+    requestedTab === "reviews" || requestedTab === "about" ? "reviews" : "menu",
   );
 
-  function setTab(next: "about" | "reviews" | "menu") {
+  function setTab(next: "reviews" | "menu") {
     setTabState(next);
     const nextSearch = new URLSearchParams(search.toString());
     if (next === "menu") nextSearch.delete("tab");
@@ -133,9 +133,9 @@ export default function RestaurantPage() {
         <div
           role="tablist"
           aria-label={pickLocalized(locale, hotel.name, hotel.nameAm, hotel.nameOm)}
-          className="sticky top-0 z-20 -mx-4 mt-5 grid grid-cols-3 gap-1 border-b border-line bg-bg/95 px-4 py-2 backdrop-blur lg:-mx-6 lg:px-6"
+          className="sticky top-0 z-20 -mx-4 mt-5 grid grid-cols-2 gap-1 border-b border-line bg-bg/95 px-4 py-2 backdrop-blur lg:-mx-6 lg:px-6"
           onKeyDown={(event) => {
-            const order = ["about", "reviews", "menu"] as const;
+            const order = ["menu", "reviews"] as const;
             const index = order.indexOf(tab);
             if (event.key === "ArrowRight") {
               event.preventDefault();
@@ -148,9 +148,8 @@ export default function RestaurantPage() {
           }}
         >
           {([
-            ["about", t("nav.about")],
-            ["reviews", t("nav.reviews")],
             ["menu", t("nav.menu")],
+            ["reviews", t("nav.reviews")],
           ] as const).map(([id, label]) => (
             <button
               key={id}
@@ -170,31 +169,15 @@ export default function RestaurantPage() {
           ))}
         </div>
 
-        {tab === "about" ? (
-          <section id="rest-panel-about" role="tabpanel" aria-labelledby="rest-tab-about" className="mt-5">
-            <RestaurantAbout hotel={hotel} onOpenMap={() => setMapOpen(true)} />
-          </section>
-        ) : null}
-
         {tab === "reviews" ? (
-          <section
-            id="rest-panel-reviews"
-            role="tabpanel"
-            aria-labelledby="rest-tab-reviews"
-            className="mt-5"
-          >
+          <section id="rest-panel-reviews" role="tabpanel" aria-labelledby="rest-tab-reviews" className="mt-5">
+            <RestaurantAbout hotel={hotel} onOpenMap={() => setMapOpen(true)} />
             <RestaurantReviews hotel={hotel} onHotel={setHotel} />
           </section>
         ) : null}
 
         {tab === "menu" ? (
           <section id="rest-panel-menu" role="tabpanel" aria-labelledby="rest-tab-menu">
-            <RestaurantReviews
-              hotel={hotel}
-              onHotel={setHotel}
-              variant="preview"
-              onSeeAll={() => setTab("reviews")}
-            />
             <div className="no-scrollbar sticky top-14 z-10 -mx-4 mt-3 flex gap-2 overflow-x-auto border-b border-line bg-bg/95 px-4 py-3 backdrop-blur lg:-mx-6 lg:px-6">
               {CATEGORIES.map((entry) => (
                 <Chip key={entry} active={category === entry} onClick={() => setCategory(entry)}>

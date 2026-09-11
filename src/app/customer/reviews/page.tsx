@@ -31,7 +31,7 @@ export default function ReviewsPage() {
           body={t("reviews.pageEmpty")}
           action={
             <Link href="/customer">
-              <Button>{t("home.rateNearby")}</Button>
+              <Button>{t("cart.exploreCta")}</Button>
             </Link>
           }
         />
