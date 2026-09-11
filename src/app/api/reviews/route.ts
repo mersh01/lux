@@ -94,8 +94,9 @@ export async function POST(request: Request) {
       where: { hotelId_userId: { hotelId: body.hotelId, userId: session.id } },
     });
     const rating = Math.round(body.rating);
-    const hasCommentField = typeof body.comment === "string";
-    const comment = hasCommentField ? body.comment.trim() : (existing?.comment ?? "");
+    const rawComment = body.comment;
+    const hasCommentField = typeof rawComment === "string";
+    const comment = hasCommentField ? rawComment.trim() : (existing?.comment ?? "");
     if (hasCommentField && !comment) return jsonError("reviews.needComment", 400);
     const row = await prisma.review.upsert({
       where: { hotelId_userId: { hotelId: body.hotelId, userId: session.id } },
