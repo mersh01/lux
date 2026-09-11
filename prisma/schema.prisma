@@ -46,6 +46,7 @@ model Hotel {
   descriptionAm  String   @default("")
   descriptionOm  String   @default("")
   image          String   @default("")
+  gallery        String   @default("[]")
   address        String   @default("")
   lat            Float    @default(0)
   lng            Float    @default(0)

@@ -1,17 +1,18 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { ImagePlus, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { TextAreaField } from "@/components/ui/Fields";
 import { Rating } from "@/components/ui/Primitives";
 import { api } from "@/lib/api";
-import { isMsgKey } from "@/lib/i18n";
+import { isMsgKey, pickLocalized } from "@/lib/i18n";
 import { fileToReviewImage, MAX_REVIEW_IMAGES } from "@/lib/reviewImages";
-import { useApp, useQuery } from "@/lib/store";
+import { useApp } from "@/lib/store";
 import type { Hotel, HotelReview } from "@/lib/types";
 
-function ReviewPhotos({
+export function ReviewPhotos({
   images,
   onOpen,
 }: {
@@ -35,17 +36,56 @@ function ReviewPhotos({
   );
 }
 
+export function ReviewCard({
+  review,
+  onOpenPhoto,
+}: {
+  review: HotelReview;
+  onOpenPhoto?: (src: string) => void;
+}) {
+  const { t, locale } = useApp();
+  const dateLocale = locale === "am" ? "am-ET" : locale === "om" ? "om-ET" : "en-US";
+  const hotelName = pickLocalized(locale, review.hotelName ?? "", review.hotelNameAm, review.hotelNameOm);
+
+  return (
+    <article className="rounded-lg border border-line bg-surface p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          {review.hotelId && hotelName ? (
+            <Link href={`/customer/restaurants/${review.hotelId}`} className="font-semibold hover:underline">
+              {hotelName}
+            </Link>
+          ) : null}
+          <p className={`text-sm ${hotelName ? "text-muted" : "font-semibold"}`}>
+            {review.mine ? t("reviews.your") : review.userName}
+          </p>
+        </div>
+        <p className="text-xs text-muted">
+          {new Date(review.createdAt).toLocaleDateString(dateLocale, { year: "numeric", month: "short", day: "numeric" })}
+        </p>
+      </div>
+      <div className="mt-1">
+        <Rating value={review.rating} compact />
+      </div>
+      {review.comment ? <p className="mt-2 text-sm leading-relaxed">{review.comment}</p> : null}
+      <ReviewPhotos images={review.images ?? []} onOpen={onOpenPhoto} />
+    </article>
+  );
+}
+
 export function ReviewComposer({
   hotelId,
   initialRating = 0,
   initialComment = "",
   initialImages = [],
+  mode = "full",
   onSaved,
 }: {
   hotelId: string;
   initialRating?: number;
   initialComment?: string;
   initialImages?: string[];
+  mode?: "rate" | "comment" | "full";
   onSaved?: (next: Hotel) => void;
 }) {
   const { t, coords } = useApp();
@@ -79,28 +119,31 @@ export function ReviewComposer({
     if (fileRef.current) fileRef.current.value = "";
   }
 
-  async function submit() {
+  async function submit(nextRating = rating) {
     setError(null);
-    if (!rating) {
+    if (!nextRating) {
       setError(t("reviews.needRating"));
       return;
     }
-    if (!comment.trim()) {
+    if (mode !== "rate" && !comment.trim()) {
       setError(t("reviews.needComment"));
       return;
     }
     setBusy(true);
     try {
+      const payload: Record<string, unknown> = {
+        hotelId,
+        rating: nextRating,
+        lat: coords?.lat,
+        lng: coords?.lng,
+      };
+      if (mode !== "rate") {
+        payload.comment = comment.trim();
+        payload.images = images;
+      }
       const next = await api<Hotel>("/api/reviews", {
         method: "POST",
-        body: JSON.stringify({
-          hotelId,
-          rating,
-          comment: comment.trim(),
-          images,
-          lat: coords?.lat,
-          lng: coords?.lng,
-        }),
+        body: JSON.stringify(payload),
       });
       onSaved?.(next);
     } catch (err) {
@@ -111,10 +154,28 @@ export function ReviewComposer({
     }
   }
 
+  if (mode === "rate") {
+    return (
+      <div>
+        <Rating
+          value={rating || initialRating}
+          myRating={rating || undefined}
+          onRate={(value) => {
+            setRating(value);
+            void submit(value);
+          }}
+        />
+        {error ? <p className="mt-2 text-xs text-badge">{error}</p> : null}
+      </div>
+    );
+  }
+
   return (
     <div className="rounded-lg border border-line bg-surface p-4">
-      <p className="mb-2 text-sm font-medium">{t("reviews.write")}</p>
-      <Rating value={rating} myRating={rating || undefined} onRate={setRating} />
+      <p className="mb-2 text-sm font-medium">{t(mode === "comment" ? "reviews.writeComment" : "reviews.write")}</p>
+      {mode === "full" || !initialRating ? (
+        <Rating value={rating} myRating={rating || undefined} onRate={setRating} />
+      ) : null}
       <div className="mt-3">
         <TextAreaField
           label={t("reviews.comment")}
@@ -171,60 +232,24 @@ export function ReviewComposer({
 }
 
 export function ReviewSection({
-  hotel,
-  onHotel,
+  reviews,
 }: {
-  hotel: Hotel;
-  onHotel: (next: Hotel) => void;
+  reviews: HotelReview[];
 }) {
-  const { t, coords, locale } = useApp();
-  const geo = coords ? `&lat=${coords.lat}&lng=${coords.lng}` : "";
-  const { data: reviews, reload } = useQuery<HotelReview[]>(`/api/reviews?hotelId=${hotel.id}${geo}`);
+  const { t } = useApp();
   const [openPhoto, setOpenPhoto] = useState<string | null>(null);
-  const dateLocale = locale === "am" ? "am-ET" : locale === "om" ? "om-ET" : "en-US";
 
   return (
-    <section id="reviews" className="mt-8">
-      <h2 className="text-lg font-bold">{t("reviews.title")}</h2>
-      <div className="mt-3">
-        <ReviewComposer
-          hotelId={hotel.id}
-          initialRating={hotel.myRating ?? 0}
-          initialComment={hotel.myComment ?? ""}
-          initialImages={hotel.myImages ?? []}
-          onSaved={async (next) => {
-            onHotel(next);
-            await reload();
-          }}
-        />
-      </div>
-      <div className="mt-4 grid gap-3">
-        {(reviews ?? []).length === 0 ? (
+    <section id="reviews" className="mt-4">
+      <div className="grid gap-3">
+        {reviews.length === 0 ? (
           <p className="text-sm text-muted">{t("reviews.empty")}</p>
         ) : (
-          (reviews ?? []).map((review) => (
-            <article key={review.id} className="rounded-lg border border-line bg-surface p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="font-semibold">{review.mine ? t("reviews.your") : review.userName}</p>
-                <p className="text-xs text-muted">
-                  {new Date(review.createdAt).toLocaleDateString(dateLocale, { year: "numeric", month: "short", day: "numeric" })}
-                </p>
-              </div>
-              <div className="mt-1">
-                <Rating value={review.rating} compact />
-              </div>
-              {review.comment ? <p className="mt-2 text-sm leading-relaxed">{review.comment}</p> : null}
-              <ReviewPhotos images={review.images ?? []} onOpen={setOpenPhoto} />
-            </article>
-          ))
+          reviews.map((review) => <ReviewCard key={review.id} review={review} onOpenPhoto={setOpenPhoto} />)
         )}
       </div>
       {openPhoto ? (
-        <button
-          type="button"
-          className="fixed inset-0 z-40 grid place-items-center bg-black/70 p-4"
-          onClick={() => setOpenPhoto(null)}
-        >
+        <button type="button" className="fixed inset-0 z-40 grid place-items-center bg-black/70 p-4" onClick={() => setOpenPhoto(null)}>
           <img src={openPhoto} alt="" className="max-h-[85vh] max-w-full rounded-lg object-contain" />
         </button>
       ) : null}

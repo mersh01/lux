@@ -2,14 +2,15 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { ShoppingCart } from "lucide-react";
+import { MessageCircle, ShoppingCart } from "lucide-react";
 import Link from "next/link";
 import { MenuRow } from "@/components/customer/Cards";
 import { Chip, EmptyState, Rating } from "@/components/ui/Primitives";
 import { DistanceChip } from "@/components/maps/DistanceChip";
 import { MapModal } from "@/components/maps/MapModal";
 import { StayDatePicker } from "@/components/booking/StayDatePicker";
-import { ReviewSection } from "@/components/reviews/ReviewSection";
+import { CommentSheet } from "@/components/reviews/CommentSheet";
+import { HotelGallery } from "@/components/reviews/HotelGallery";
 import { Button } from "@/components/ui/Button";
 import { api } from "@/lib/api";
 import { useApp, useQuery } from "@/lib/store";
@@ -48,6 +49,7 @@ export default function RestaurantPage() {
   }, [seated]);
   const [category, setCategory] = useState<(typeof CATEGORIES)[number]>("All");
   const [mapOpen, setMapOpen] = useState(false);
+  const [commentOpen, setCommentOpen] = useState(false);
   const items = useMemo(
     () => (menu ?? []).filter((item) => category === "All" || item.category === category),
     [category, menu],
@@ -115,7 +117,20 @@ export default function RestaurantPage() {
             label: pickLocalized(locale, hotel.name, hotel.nameAm, hotel.nameOm),
           }}
         />
-        <div className="no-scrollbar sticky top-0 z-10 -mx-4 mt-5 flex gap-2 overflow-x-auto border-b border-line bg-bg/95 px-4 py-3 backdrop-blur lg:-mx-6 lg:px-6">
+        <HotelGallery hotel={hotel} onHotel={setHotel} />
+        <div className="mt-5 flex items-center justify-between gap-3">
+          <p className="text-sm font-semibold">{t("nav.menu")}</p>
+          <button
+            type="button"
+            className="grid h-10 w-10 place-items-center rounded-full border border-line bg-surface"
+            onClick={() => setCommentOpen(true)}
+            aria-label={t("reviews.writeComment")}
+          >
+            <MessageCircle size={18} />
+          </button>
+        </div>
+        <CommentSheet hotel={hotel} open={commentOpen} onClose={() => setCommentOpen(false)} onHotel={setHotel} />
+        <div className="no-scrollbar sticky top-0 z-10 -mx-4 mt-3 flex gap-2 overflow-x-auto border-b border-line bg-bg/95 px-4 py-3 backdrop-blur lg:-mx-6 lg:px-6">
           {CATEGORIES.map((entry) => (
             <Chip key={entry} active={category === entry} onClick={() => setCategory(entry)}>
               {entry === "All"
@@ -156,7 +171,6 @@ export default function RestaurantPage() {
             />
           </>
         ) : null}
-        <ReviewSection hotel={hotel} onHotel={setHotel} />
       </div>
       {cartCount > 0 ? (
         <Link

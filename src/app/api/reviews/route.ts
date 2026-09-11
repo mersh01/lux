@@ -4,36 +4,68 @@ import { hotelAudience, notifyUsers } from "@/lib/notify";
 import { prisma } from "@/lib/prisma";
 import { coordsFromUrl, livePlace, viewerPlace, visibleInCity } from "@/lib/placeFilter";
 import { readReviewImages, writeReviewImages } from "@/lib/reviewImageStore";
+
+function reviewPayload(
+  row: {
+    id: string;
+    hotelId: string;
+    userId: string;
+    rating: number;
+    comment: string;
+    createdAt: Date;
+    user: { name: string };
+    hotel?: { name: string; nameAm: string; nameOm: string; image: string };
+  },
+  images: string[],
+  sessionId?: string | null,
+) {
+  return {
+    id: row.id,
+    hotelId: row.hotelId,
+    hotelName: row.hotel?.name,
+    hotelNameAm: row.hotel?.nameAm,
+    hotelNameOm: row.hotel?.nameOm,
+    hotelImage: row.hotel?.image,
+    userName: row.user.name,
+    rating: row.rating,
+    comment: row.comment,
+    images,
+    createdAt: row.createdAt.toISOString(),
+    mine: sessionId === row.userId,
+  };
+}
+
 export async function GET(request: Request) {
   try {
     const session = await requireSession().catch(() => null);
     const hotelId = new URL(request.url).searchParams.get("hotelId");
-    if (!hotelId) return jsonError("Hotel is required", 400);
-    const hotel = await prisma.hotel.findUnique({
-      where: { id: hotelId },
-      select: { lat: true, lng: true, address: true },
-    });
-    if (!hotel) return jsonError("Hotel not found", 404);
     const viewer = livePlace(await viewerPlace(session?.id ?? null), coordsFromUrl(request.url));
-    if (!visibleInCity(viewer, hotel)) return Response.json([]);
+    if (hotelId) {
+      const hotel = await prisma.hotel.findUnique({
+        where: { id: hotelId },
+        select: { lat: true, lng: true, address: true },
+      });
+      if (!hotel) return jsonError("Hotel not found", 404);
+      if (!visibleInCity(viewer, hotel)) return Response.json([]);
+      const rows = await prisma.review.findMany({
+        where: { hotelId },
+        include: { user: { select: { name: true } }, hotel: { select: { name: true, nameAm: true, nameOm: true, image: true } } },
+        orderBy: { createdAt: "desc" },
+      });
+      const photos = await readReviewImages(rows.map((row) => row.id));
+      return Response.json(rows.map((row) => reviewPayload(row, photos.get(row.id) ?? [], session?.id)));
+    }
+    const hotels = await prisma.hotel.findMany({ select: { id: true, lat: true, lng: true, address: true } });
+    const visibleIds = hotels.filter((hotel) => visibleInCity(viewer, hotel)).map((hotel) => hotel.id);
+    if (!visibleIds.length) return Response.json([]);
     const rows = await prisma.review.findMany({
-      where: { hotelId },
-      include: { user: { select: { name: true } } },
+      where: { hotelId: { in: visibleIds } },
+      include: { user: { select: { name: true } }, hotel: { select: { name: true, nameAm: true, nameOm: true, image: true } } },
       orderBy: { createdAt: "desc" },
+      take: 80,
     });
     const photos = await readReviewImages(rows.map((row) => row.id));
-    return Response.json(
-      rows.map((row) => ({
-        id: row.id,
-        hotelId: row.hotelId,
-        userName: row.user.name,
-        rating: row.rating,
-        comment: row.comment,
-        images: photos.get(row.id) ?? [],
-        createdAt: row.createdAt.toISOString(),
-        mine: session?.id === row.userId,
-      })),
-    );
+    return Response.json(rows.map((row) => reviewPayload(row, photos.get(row.id) ?? [], session?.id)));
   } catch (error) {
     return catchRoute(error);
   }
@@ -58,9 +90,13 @@ export async function POST(request: Request) {
     const live = Number.isFinite(body.lat) && Number.isFinite(body.lng) ? { lat: Number(body.lat), lng: Number(body.lng) } : coordsFromUrl(request.url);
     const viewer = livePlace(await viewerPlace(session.id), live);
     if (!visibleInCity(viewer, hotel)) return jsonError("city.blocked", 400);
+    const existing = await prisma.review.findUnique({
+      where: { hotelId_userId: { hotelId: body.hotelId, userId: session.id } },
+    });
     const rating = Math.round(body.rating);
-    const comment = body.comment?.trim() || "";
-    if (!comment) return jsonError("reviews.needComment", 400);
+    const hasCommentField = typeof body.comment === "string";
+    const comment = hasCommentField ? body.comment.trim() : (existing?.comment ?? "");
+    if (hasCommentField && !comment) return jsonError("reviews.needComment", 400);
     const row = await prisma.review.upsert({
       where: { hotelId_userId: { hotelId: body.hotelId, userId: session.id } },
       create: {
@@ -71,7 +107,7 @@ export async function POST(request: Request) {
       },
       update: { rating, comment },
     });
-    await writeReviewImages(row.id, body.images ?? []);
+    if (body.images) await writeReviewImages(row.id, body.images);
     const reviewer = await prisma.user.findUnique({ where: { id: session.id }, select: { name: true } });
     await notifyUsers(await hotelAudience(body.hotelId), {
       key: "notify.review",

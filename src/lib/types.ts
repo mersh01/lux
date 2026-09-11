@@ -70,6 +70,7 @@ export interface Hotel {
   myRating?: number;
   myComment?: string;
   myImages?: string[];
+  gallery?: string[];
   orderCount?: number;
   likeCount?: number;
   popularity?: number;
@@ -81,6 +82,10 @@ export interface Hotel {
 export interface HotelReview {
   id: string;
   hotelId: string;
+  hotelName?: string;
+  hotelNameAm?: string;
+  hotelNameOm?: string;
+  hotelImage?: string;
   userName: string;
   rating: number;
   comment: string;

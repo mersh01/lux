@@ -17,6 +17,7 @@ import {
   MoreHorizontal,
   Settings,
   ShoppingCart,
+  Star,
   Sun,
   Trash2,
   UserRound,
@@ -58,11 +59,12 @@ function navFor(
   if (role === "customer") {
     return [
       { href: "/customer", label: t("nav.home"), icon: Home, mobile: true },
+      { href: "/customer/reviews", label: t("nav.reviews"), icon: Star, mobile: true },
       { href: "/customer/orders", label: t("nav.orders"), icon: ClipboardList, badge: badgeLabel(activeOrders), mobile: true },
-      { href: "/customer/bookings", label: t("nav.bookings"), icon: Bookmark, mobile: true },
       { href: "/customer/favorites", label: t("nav.favorites"), icon: Heart, mobile: true },
-      { href: "/customer/cart", label: t("nav.cart"), icon: ShoppingCart, badge: badgeLabel(cartCount) },
       { href: "/customer/profile", label: t("nav.profile"), icon: UserRound, mobile: true },
+      { href: "/customer/bookings", label: t("nav.bookings"), icon: Bookmark },
+      { href: "/customer/cart", label: t("nav.cart"), icon: ShoppingCart, badge: badgeLabel(cartCount) },
     ];
   }
   if (role === "hotel_owner" || role === "hotel_staff") {

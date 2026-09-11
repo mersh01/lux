@@ -2,6 +2,7 @@ import type { Hotel, MenuItem, Order, Room, Booking, CartLine, Promotion, OrderS
 import { prisma } from "./prisma";
 import { riderPay } from "./commerce";
 import { canonicalOrderStatus, hotelAdvanceTarget } from "./orderWorkflow";
+import { readHotelGallery } from "./hotelGallery";
 import { readReviewImages } from "./reviewImageStore";
 
 export async function hotelDto(
@@ -63,6 +64,7 @@ export async function hotelDto(
     myRating: mine?.rating,
     myComment: mine?.comment || undefined,
     myImages: mine?.id ? (await readReviewImages([mine.id])).get(mine.id) : undefined,
+    gallery: await readHotelGallery(hotel.id),
     orderCount,
     likeCount,
     popularity: Number((rating * reviews.length + orderCount * 2 + likeCount).toFixed(1)),

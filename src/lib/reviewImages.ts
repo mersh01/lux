@@ -1,19 +1,19 @@
 export const MAX_REVIEW_IMAGES = 4;
 const MAX_DATA_URL_LENGTH = 1_400_000;
 
-export function parseReviewImages(raw?: string | null): string[] {
+export function parseReviewImages(raw?: string | null, max = MAX_REVIEW_IMAGES): string[] {
   if (!raw?.trim()) return [];
   try {
     const parsed = JSON.parse(raw) as unknown;
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter((item): item is string => typeof item === "string" && isAllowedReviewImage(item)).slice(0, MAX_REVIEW_IMAGES);
+    return parsed.filter((item): item is string => typeof item === "string" && isAllowedReviewImage(item)).slice(0, max);
   } catch {
     return [];
   }
 }
 
-export function serializeReviewImages(images?: string[] | null) {
-  return JSON.stringify((images ?? []).filter(isAllowedReviewImage).slice(0, MAX_REVIEW_IMAGES));
+export function serializeReviewImages(images?: string[] | null, max = MAX_REVIEW_IMAGES) {
+  return JSON.stringify((images ?? []).filter(isAllowedReviewImage).slice(0, max));
 }
 
 export function isAllowedReviewImage(value: string) {
