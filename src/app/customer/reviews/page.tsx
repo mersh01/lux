@@ -1,21 +1,45 @@
 "use client";
 
+import { useMemo, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { AppHeader } from "@/components/layout/AppShell";
 import { LocationGate } from "@/components/maps/LocationGate";
-import { SocialReviewPost } from "@/components/reviews/SocialReview";
+import { HotelSocialPost, PhotoGalleryModal, uniquePhotos } from "@/components/reviews/SocialReview";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/Primitives";
+import { pickLocalized } from "@/lib/i18n";
 import { useApp, useQuery } from "@/lib/store";
 import type { HotelReview } from "@/lib/types";
-import { useState } from "react";
-import Link from "next/link";
+
+function groupByHotel(reviews: HotelReview[]) {
+  const groups = new Map<string, HotelReview[]>();
+  for (const review of reviews) {
+    const list = groups.get(review.hotelId) ?? [];
+    list.push(review);
+    groups.set(review.hotelId, list);
+  }
+  return [...groups.values()];
+}
 
 export default function ReviewsPage() {
-  const { t, coords } = useApp();
+  const { t, locale, coords } = useApp();
+  const router = useRouter();
   const geo = coords ? `?lat=${coords.lat}&lng=${coords.lng}` : "";
   const { data: reviews } = useQuery<HotelReview[]>(coords ? `/api/reviews${geo}` : null);
-  const [openPhoto, setOpenPhoto] = useState<string | null>(null);
-  const commented = (reviews ?? []).filter((review) => review.comment.trim() || review.images?.length || review.hotelImage);
+  const [photoHotel, setPhotoHotel] = useState<string | null>(null);
+  const groups = useMemo(
+    () =>
+      groupByHotel(
+        (reviews ?? []).filter((review) => review.comment.trim() || review.images?.length || review.hotelImage),
+      ),
+    [reviews],
+  );
+  const photoGroup = groups.find((group) => group[0]?.hotelId === photoHotel) ?? [];
+  const photoAlbum = uniquePhotos(
+    [photoGroup[0]?.hotelImage],
+    ...photoGroup.map((review) => review.images),
+  );
 
   return (
     <>
@@ -27,7 +51,7 @@ export default function ReviewsPage() {
           <p className="mb-4 text-sm text-muted">{t("reviews.pageBody")}</p>
           <LocationGate />
         </div>
-      ) : commented.length === 0 ? (
+      ) : groups.length === 0 ? (
         <EmptyState
           title={t("reviews.empty")}
           body={t("reviews.pageEmpty")}
@@ -39,16 +63,33 @@ export default function ReviewsPage() {
         />
       ) : (
         <div className="-mx-4 lg:-mx-6">
-          {commented.map((review) => (
-            <SocialReviewPost key={review.id} review={review} onOpenPhoto={setOpenPhoto} />
-          ))}
+          {groups.map((group) => {
+            const latest = group[0];
+            const name = pickLocalized(locale, latest.hotelName ?? "", latest.hotelNameAm, latest.hotelNameOm);
+            const average = group.reduce((sum, review) => sum + review.rating, 0) / group.length;
+            return (
+              <HotelSocialPost
+                key={latest.hotelId}
+                name={name}
+                image={latest.hotelImage || latest.images?.[0]}
+                rating={average}
+                reviews={group.length}
+                preview={group}
+                onComment={() => {
+                  router.push(`/customer/restaurants/${latest.hotelId}?tab=reviews&comments=1`);
+                }}
+                onPhotos={() => setPhotoHotel(latest.hotelId)}
+              />
+            );
+          })}
         </div>
       )}
-      {openPhoto ? (
-        <button type="button" className="fixed inset-0 z-40 grid place-items-center bg-black/70 p-4" onClick={() => setOpenPhoto(null)}>
-          <img src={openPhoto} alt="" className="max-h-[85vh] max-w-full rounded-lg object-contain" />
-        </button>
-      ) : null}
+      <PhotoGalleryModal
+        open={Boolean(photoHotel)}
+        title={t("reviews.photos")}
+        photos={photoAlbum}
+        onClose={() => setPhotoHotel(null)}
+      />
     </>
   );
 }
