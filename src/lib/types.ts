@@ -94,6 +94,31 @@ export interface HotelReview {
   mine?: boolean;
 }
 
+export interface ReviewPhoto {
+  src: string;
+  reviewId: string;
+  userName: string;
+  createdAt: string;
+  comment: string;
+  rating: number;
+}
+
+export interface ReviewHub {
+  reviews: HotelReview[];
+  total: number;
+  summary: {
+    rating: number;
+    count: number;
+    buckets: Record<1 | 2 | 3 | 4 | 5, number>;
+    photoCount: number;
+  };
+  gallery: ReviewPhoto[];
+  canReview: boolean;
+  canEdit: boolean;
+  needOrder: boolean;
+  mine: HotelReview | null;
+}
+
 export interface Promotion {
   id: string;
   hotelId: string;

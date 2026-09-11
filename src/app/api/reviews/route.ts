@@ -3,7 +3,9 @@ import { hotelDto, hotelInclude } from "@/lib/serializers";
 import { hotelAudience, notifyUsers } from "@/lib/notify";
 import { prisma } from "@/lib/prisma";
 import { coordsFromUrl, livePlace, viewerPlace, visibleInCity } from "@/lib/placeFilter";
+import { reviewEligibility } from "@/lib/reviewAccess";
 import { readReviewImages, writeReviewImages } from "@/lib/reviewImageStore";
+import type { HotelReview, ReviewHub, ReviewPhoto } from "@/lib/types";
 
 function reviewPayload(
   row: {
@@ -18,7 +20,7 @@ function reviewPayload(
   },
   images: string[],
   sessionId?: string | null,
-) {
+): HotelReview {
   return {
     id: row.id,
     hotelId: row.hotelId,
@@ -38,22 +40,82 @@ function reviewPayload(
 export async function GET(request: Request) {
   try {
     const session = await requireSession().catch(() => null);
-    const hotelId = new URL(request.url).searchParams.get("hotelId");
+    const query = new URL(request.url).searchParams;
+    const hotelId = query.get("hotelId");
     const viewer = livePlace(await viewerPlace(session?.id ?? null), coordsFromUrl(request.url));
     if (hotelId) {
       const hotel = await prisma.hotel.findUnique({
         where: { id: hotelId },
-        select: { lat: true, lng: true, address: true },
+        include: hotelInclude,
       });
       if (!hotel) return jsonError("Hotel not found", 404);
-      if (!visibleInCity(viewer, hotel)) return Response.json([]);
+      if (!visibleInCity(viewer, hotel)) {
+        if (query.get("hub") === "1") return jsonError("city.blocked", 403);
+        return Response.json([]);
+      }
       const rows = await prisma.review.findMany({
         where: { hotelId },
         include: { user: { select: { name: true } }, hotel: { select: { name: true, nameAm: true, nameOm: true, image: true } } },
         orderBy: { createdAt: "desc" },
       });
       const photos = await readReviewImages(rows.map((row) => row.id));
-      return Response.json(rows.map((row) => reviewPayload(row, photos.get(row.id) ?? [], session?.id)));
+      const list = rows.map((row) => reviewPayload(row, photos.get(row.id) ?? [], session?.id));
+      if (query.get("gallery") === "1") {
+        const gallery: ReviewPhoto[] = list.flatMap((row) =>
+          row.images.map((src) => ({
+            src,
+            reviewId: row.id,
+            userName: row.userName,
+            createdAt: row.createdAt,
+            comment: row.comment,
+            rating: row.rating,
+          })),
+        );
+        return Response.json({ gallery });
+      }
+      if (query.get("hub") !== "1") return Response.json(list);
+
+      const dto = await hotelDto(hotel, session?.id);
+      const stars = query.get("stars");
+      const photosOnly = query.get("photos") === "1";
+      const sort = query.get("sort") || "recent";
+      const offset = Math.max(0, Number(query.get("offset") || 0));
+      const limit = Math.min(20, Math.max(1, Number(query.get("limit") || 6)));
+      let filtered = list.filter((row) => (photosOnly ? row.images.length > 0 : true));
+      if (stars && Number(stars) >= 1 && Number(stars) <= 5) {
+        filtered = filtered.filter((row) => row.rating === Number(stars));
+      }
+      if (sort === "high") filtered = [...filtered].sort((a, b) => b.rating - a.rating || b.createdAt.localeCompare(a.createdAt));
+      else if (sort === "low") filtered = [...filtered].sort((a, b) => a.rating - b.rating || b.createdAt.localeCompare(a.createdAt));
+      const buckets = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+      for (const row of list) buckets[row.rating as 1 | 2 | 3 | 4 | 5] += 1;
+      const gallery: ReviewPhoto[] = list.flatMap((row) =>
+        row.images.map((src) => ({
+          src,
+          reviewId: row.id,
+          userName: row.userName,
+          createdAt: row.createdAt,
+          comment: row.comment,
+          rating: row.rating,
+        })),
+      );
+      const access = session ? await reviewEligibility(session.id, hotelId) : { canCreate: false, canEdit: false, needOrder: true };
+      const pack: ReviewHub = {
+        reviews: filtered.slice(offset, offset + limit),
+        total: filtered.length,
+        summary: {
+          rating: dto.rating,
+          count: dto.reviews,
+          buckets,
+          photoCount: gallery.length,
+        },
+        gallery: gallery.slice(0, 6),
+        canReview: access.canCreate,
+        canEdit: access.canEdit,
+        needOrder: access.needOrder,
+        mine: list.find((row) => row.mine) ?? null,
+      };
+      return Response.json(pack);
     }
     const hotels = await prisma.hotel.findMany({ select: { id: true, lat: true, lng: true, address: true } });
     const visibleIds = hotels.filter((hotel) => visibleInCity(viewer, hotel)).map((hotel) => hotel.id);
@@ -90,9 +152,11 @@ export async function POST(request: Request) {
     const live = Number.isFinite(body.lat) && Number.isFinite(body.lng) ? { lat: Number(body.lat), lng: Number(body.lng) } : coordsFromUrl(request.url);
     const viewer = livePlace(await viewerPlace(session.id), live);
     if (!visibleInCity(viewer, hotel)) return jsonError("city.blocked", 400);
+    const access = await reviewEligibility(session.id, body.hotelId);
     const existing = await prisma.review.findUnique({
       where: { hotelId_userId: { hotelId: body.hotelId, userId: session.id } },
     });
+    if (!existing && !access.canCreate) return jsonError("reviews.needOrder", 400);
     const rating = Math.round(body.rating);
     const rawComment = body.comment;
     const hasCommentField = typeof rawComment === "string";

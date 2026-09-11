@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { Star } from "lucide-react";
 import { useApp } from "@/lib/store";
 
@@ -43,7 +44,10 @@ export function StarRating({
   compact?: boolean;
 }) {
   const { t } = useApp();
+  const [hover, setHover] = useState(0);
   const average = Number.isFinite(value) ? value : 0;
+  const selected = myRating || (onRate ? average : 0);
+  const shown = onRate ? hover || selected : average;
 
   if (compact && !onRate) {
     return (
@@ -60,10 +64,15 @@ export function StarRating({
       onClick={(event) => event.stopPropagation()}
       onKeyDown={(event) => event.stopPropagation()}
     >
-      <span className="inline-flex items-center" role="img" aria-label={`${average.toFixed(1)} out of 5`}>
+      <span
+        className="inline-flex items-center"
+        role={onRate ? "radiogroup" : "img"}
+        aria-label={onRate ? t("reviews.ratePrompt") : `${average.toFixed(1)} out of 5`}
+        onMouseLeave={() => setHover(0)}
+      >
         {Array.from({ length: 5 }, (_, index) => {
           const star = index + 1;
-          const fill = fillForStar(star, average);
+          const fill = fillForStar(star, shown);
           if (!onRate) {
             return (
               <span key={star} className="px-0.5">
@@ -75,9 +84,13 @@ export function StarRating({
             <button
               key={star}
               type="button"
-              aria-label={`${star} star`}
-              aria-pressed={myRating === star}
-              className="px-0.5"
+              role="radio"
+              aria-label={t("reviews.starN", { n: star })}
+              aria-checked={selected === star}
+              className="px-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-header"
+              onMouseEnter={() => setHover(star)}
+              onFocus={() => setHover(star)}
+              onBlur={() => setHover(0)}
               onClick={(event) => {
                 event.preventDefault();
                 event.stopPropagation();
@@ -90,7 +103,7 @@ export function StarRating({
         })}
       </span>
       <span>
-        {average.toFixed(1)}
+        {shown ? shown.toFixed(1) : ""}
         {reviews != null ? ` (${t("reviews.count", { n: reviews })})` : ""}
       </span>
     </div>

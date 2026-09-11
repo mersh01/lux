@@ -80,6 +80,7 @@ export function ReviewComposer({
   initialImages = [],
   mode = "full",
   onSaved,
+  onCancel,
 }: {
   hotelId: string;
   initialRating?: number;
@@ -87,6 +88,7 @@ export function ReviewComposer({
   initialImages?: string[];
   mode?: "rate" | "comment" | "full";
   onSaved?: (next: Hotel) => void;
+  onCancel?: () => void;
 }) {
   const { t, coords } = useApp();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -148,7 +150,7 @@ export function ReviewComposer({
       onSaved?.(next);
     } catch (err) {
       const message = err instanceof Error ? err.message : "Request failed";
-      setError(isMsgKey(message) ? t(message) : message);
+      setError(isMsgKey(message) ? t(message) : t("reviews.postFail"));
     } finally {
       setBusy(false);
     }
@@ -171,10 +173,15 @@ export function ReviewComposer({
   }
 
   return (
-    <div className="rounded-lg border border-line bg-surface p-4">
-      <p className="mb-2 text-sm font-medium">{t(mode === "comment" ? "reviews.writeComment" : "reviews.write")}</p>
+    <div className={onCancel ? "" : "rounded-lg border border-line bg-surface p-4"}>
+      {onCancel ? null : (
+        <p className="mb-2 text-sm font-medium">{t(mode === "comment" ? "reviews.writeComment" : "reviews.write")}</p>
+      )}
       {mode === "full" || !initialRating ? (
-        <Rating value={rating} myRating={rating || undefined} onRate={setRating} />
+        <div>
+          <p className="mb-2 text-sm font-medium">{t("reviews.ratePrompt")}</p>
+          <Rating value={rating} myRating={rating || undefined} onRate={setRating} />
+        </div>
       ) : null}
       <div className="mt-3">
         <TextAreaField
@@ -195,7 +202,7 @@ export function ReviewComposer({
                 type="button"
                 className="absolute -right-1 -top-1 grid h-6 w-6 place-items-center rounded-full bg-header text-header-ink"
                 onClick={() => setImages((current) => current.filter((_, item) => item !== index))}
-                aria-label={t("reviews.photos")}
+                aria-label={t("reviews.removePhoto")}
               >
                 <X size={12} />
               </button>
@@ -224,9 +231,16 @@ export function ReviewComposer({
         />
       </div>
       {error ? <p className="mt-2 text-sm text-badge">{error}</p> : null}
-      <Button className="mt-3" disabled={busy} onClick={() => void submit()}>
-        {t("reviews.submit")}
-      </Button>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {onCancel ? (
+          <Button variant="secondary" disabled={busy} onClick={onCancel}>
+            {t("reviews.cancel")}
+          </Button>
+        ) : null}
+        <Button disabled={busy} onClick={() => void submit()}>
+          {t("reviews.submit")}
+        </Button>
+      </div>
     </div>
   );
 }

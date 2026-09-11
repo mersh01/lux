@@ -2,15 +2,14 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { MessageCircle, ShoppingCart } from "lucide-react";
+import { ShoppingCart } from "lucide-react";
 import Link from "next/link";
 import { MenuRow } from "@/components/customer/Cards";
 import { Chip, EmptyState, Rating } from "@/components/ui/Primitives";
 import { DistanceChip } from "@/components/maps/DistanceChip";
 import { MapModal } from "@/components/maps/MapModal";
 import { StayDatePicker } from "@/components/booking/StayDatePicker";
-import { CommentSheet } from "@/components/reviews/CommentSheet";
-import { HotelGallery } from "@/components/reviews/HotelGallery";
+import { RestaurantReviews } from "@/components/reviews/RestaurantReviews";
 import { Button } from "@/components/ui/Button";
 import { api } from "@/lib/api";
 import { useApp, useQuery } from "@/lib/store";
@@ -49,7 +48,19 @@ export default function RestaurantPage() {
   }, [seated]);
   const [category, setCategory] = useState<(typeof CATEGORIES)[number]>("All");
   const [mapOpen, setMapOpen] = useState(false);
-  const [commentOpen, setCommentOpen] = useState(false);
+  const requestedTab = search.get("tab");
+  const [tab, setTabState] = useState<"about" | "reviews" | "menu">(
+    requestedTab === "about" || requestedTab === "reviews" ? requestedTab : "menu",
+  );
+
+  function setTab(next: "about" | "reviews" | "menu") {
+    setTabState(next);
+    const nextSearch = new URLSearchParams(search.toString());
+    if (next === "menu") nextSearch.delete("tab");
+    else nextSearch.set("tab", next);
+    const query = nextSearch.toString();
+    router.replace(`/customer/restaurants/${params.id}${query ? `?${query}` : ""}`, { scroll: false });
+  }
   const items = useMemo(
     () => (menu ?? []).filter((item) => category === "All" || item.category === category),
     [category, menu],
@@ -97,7 +108,9 @@ export default function RestaurantPage() {
           <p className="mt-2 text-sm font-semibold text-primary">{t("table.seated", { name: seated.table.label })}</p>
         ) : null}
         <div className="mt-2 flex flex-wrap items-center gap-3 text-sm text-muted">
-          <Rating value={hotel.rating} reviews={hotel.reviews} myRating={hotel.myRating} />
+          <button type="button" className="text-left" onClick={() => setTab("reviews")}>
+            <Rating value={hotel.rating} reviews={hotel.reviews} myRating={hotel.myRating} />
+          </button>
           <span>
             {t("packaging")}: {hotel.packaging}
           </span>
@@ -117,59 +130,113 @@ export default function RestaurantPage() {
             label: pickLocalized(locale, hotel.name, hotel.nameAm, hotel.nameOm),
           }}
         />
-        <HotelGallery hotel={hotel} onHotel={setHotel} />
-        <div className="mt-5 flex items-center justify-between gap-3">
-          <p className="text-sm font-semibold">{t("nav.menu")}</p>
-          <button
-            type="button"
-            className="grid h-10 w-10 place-items-center rounded-full border border-line bg-surface"
-            onClick={() => setCommentOpen(true)}
-            aria-label={t("reviews.writeComment")}
-          >
-            <MessageCircle size={18} />
-          </button>
-        </div>
-        <CommentSheet hotel={hotel} open={commentOpen} onClose={() => setCommentOpen(false)} onHotel={setHotel} />
-        <div className="no-scrollbar sticky top-0 z-10 -mx-4 mt-3 flex gap-2 overflow-x-auto border-b border-line bg-bg/95 px-4 py-3 backdrop-blur lg:-mx-6 lg:px-6">
-          {CATEGORIES.map((entry) => (
-            <Chip key={entry} active={category === entry} onClick={() => setCategory(entry)}>
-              {entry === "All"
-                ? t("cat.all")
-                : entry === "Beverages"
-                  ? t("cat.beverages")
-                  : entry === "Fasting"
-                    ? t("cat.fasting")
-                    : t("cat.regular")}
-            </Chip>
+        <div
+          role="tablist"
+          aria-label={pickLocalized(locale, hotel.name, hotel.nameAm, hotel.nameOm)}
+          className="sticky top-0 z-20 -mx-4 mt-5 grid grid-cols-3 gap-1 border-b border-line bg-bg/95 px-4 py-2 backdrop-blur lg:-mx-6 lg:px-6"
+          onKeyDown={(event) => {
+            const order = ["about", "reviews", "menu"] as const;
+            const index = order.indexOf(tab);
+            if (event.key === "ArrowRight") {
+              event.preventDefault();
+              setTab(order[(index + 1) % order.length]);
+            }
+            if (event.key === "ArrowLeft") {
+              event.preventDefault();
+              setTab(order[(index - 1 + order.length) % order.length]);
+            }
+          }}
+        >
+          {([
+            ["about", t("nav.about")],
+            ["reviews", t("nav.reviews")],
+            ["menu", t("nav.menu")],
+          ] as const).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              id={`rest-tab-${id}`}
+              aria-selected={tab === id}
+              aria-controls={`rest-panel-${id}`}
+              tabIndex={tab === id ? 0 : -1}
+              className={`h-10 rounded-md text-sm font-semibold transition-colors ${
+                tab === id ? "bg-header text-header-ink" : "text-muted hover:text-ink"
+              }`}
+              onClick={() => setTab(id)}
+            >
+              {label}
+            </button>
           ))}
         </div>
-        <div className="mt-4 grid gap-3">
-          {items.length === 0 ? (
-            <EmptyState title={t("rest.empty")} body={t("rest.emptyBody")} />
-          ) : (
-            items.map((item) => (
-              <MenuRow
-                key={item.id}
-                item={item}
-                likes={item.likes}
-                href={`/customer/items/${item.id}`}
-                onAdd={() => void add(item)}
-                onLike={() => void like(item)}
-              />
-            ))
-          )}
-        </div>
-        {(hotel.roomCount ?? 0) > 0 || (rooms ?? []).length > 0 ? (
-          <>
-            <h2 className="mt-8 mb-3 text-lg font-bold">{t("book.room")}</h2>
-            <BookRoomForm
-              rooms={(rooms ?? []).filter((room) => roomIsBookable(room))}
-              onBooked={() => {
-                void reloadRooms();
-                router.push("/customer/bookings");
-              }}
+
+        {tab === "about" ? (
+          <section id="rest-panel-about" role="tabpanel" aria-labelledby="rest-tab-about" className="mt-5">
+            <RestaurantAbout hotel={hotel} onOpenMap={() => setMapOpen(true)} />
+          </section>
+        ) : null}
+
+        {tab === "reviews" ? (
+          <section
+            id="rest-panel-reviews"
+            role="tabpanel"
+            aria-labelledby="rest-tab-reviews"
+            className="mt-5"
+          >
+            <RestaurantReviews hotel={hotel} onHotel={setHotel} />
+          </section>
+        ) : null}
+
+        {tab === "menu" ? (
+          <section id="rest-panel-menu" role="tabpanel" aria-labelledby="rest-tab-menu">
+            <RestaurantReviews
+              hotel={hotel}
+              onHotel={setHotel}
+              variant="preview"
+              onSeeAll={() => setTab("reviews")}
             />
-          </>
+            <div className="no-scrollbar sticky top-14 z-10 -mx-4 mt-3 flex gap-2 overflow-x-auto border-b border-line bg-bg/95 px-4 py-3 backdrop-blur lg:-mx-6 lg:px-6">
+              {CATEGORIES.map((entry) => (
+                <Chip key={entry} active={category === entry} onClick={() => setCategory(entry)}>
+                  {entry === "All"
+                    ? t("cat.all")
+                    : entry === "Beverages"
+                      ? t("cat.beverages")
+                      : entry === "Fasting"
+                        ? t("cat.fasting")
+                        : t("cat.regular")}
+                </Chip>
+              ))}
+            </div>
+            <div className="mt-4 grid gap-3">
+              {items.length === 0 ? (
+                <EmptyState title={t("rest.empty")} body={t("rest.emptyBody")} />
+              ) : (
+                items.map((item) => (
+                  <MenuRow
+                    key={item.id}
+                    item={item}
+                    likes={item.likes}
+                    href={`/customer/items/${item.id}`}
+                    onAdd={() => void add(item)}
+                    onLike={() => void like(item)}
+                  />
+                ))
+              )}
+            </div>
+            {(hotel.roomCount ?? 0) > 0 || (rooms ?? []).length > 0 ? (
+              <>
+                <h2 className="mt-8 mb-3 text-lg font-bold">{t("book.room")}</h2>
+                <BookRoomForm
+                  rooms={(rooms ?? []).filter((room) => roomIsBookable(room))}
+                  onBooked={() => {
+                    void reloadRooms();
+                    router.push("/customer/bookings");
+                  }}
+                />
+              </>
+            ) : null}
+          </section>
         ) : null}
       </div>
       {cartCount > 0 ? (
@@ -186,6 +253,50 @@ export default function RestaurantPage() {
             </span>
           </span>
         </Link>
+      ) : null}
+    </div>
+  );
+}
+
+function RestaurantAbout({ hotel, onOpenMap }: { hotel: Hotel; onOpenMap: () => void }) {
+  const { t, locale } = useApp();
+  const description = pickLocalized(locale, hotel.description, hotel.descriptionAm, hotel.descriptionOm);
+  const services = [
+    hotel.acceptsDelivery !== false ? t("checkout.delivery") : null,
+    hotel.acceptsPickup !== false ? t("type.pickup") : null,
+    hotel.acceptsDineIn !== false ? t("type.dine-in") : null,
+  ].filter((label): label is string => Boolean(label));
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <h2 className="text-lg font-semibold">{t("rest.about")}</h2>
+        <p className="mt-2 text-sm leading-relaxed">{description || t("rest.noDescription")}</p>
+      </div>
+      <div className="rounded-lg border border-line bg-surface p-4">
+        <p className="font-semibold">{hotel.address}</p>
+        <p className="mt-1 text-sm text-muted">
+          {t("packaging")}: {hotel.packaging}
+        </p>
+        <div className="mt-3">
+          <DistanceChip
+            to={hotel.lat && hotel.lng ? { lat: hotel.lat, lng: hotel.lng } : null}
+            area={hotel.address}
+            onClick={onOpenMap}
+          />
+        </div>
+      </div>
+      {services.length ? (
+        <div>
+          <h3 className="text-sm font-semibold">{t("rest.services")}</h3>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {services.map((label) => (
+              <span key={label} className="rounded-full bg-surface-muted px-3 py-1.5 text-sm">
+                {label}
+              </span>
+            ))}
+          </div>
+        </div>
       ) : null}
     </div>
   );
