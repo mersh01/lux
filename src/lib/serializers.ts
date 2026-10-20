@@ -237,6 +237,7 @@ export function orderDto(order: {
 export function promoDto(row: {
   id: string;
   hotelId: string;
+  menuItemId?: string | null;
   title: string;
   titleAm: string;
   titleOm: string;
@@ -248,24 +249,30 @@ export function promoDto(row: {
   startsAt?: Date | string;
   endsAt?: Date | string;
   hotel?: { name: string; nameAm: string; nameOm: string; image?: string };
+  menuItem?: { id: string; name: string; image?: string | null } | null;
 }): Promotion {
+  const menuItemId = row.menuItemId || row.menuItem?.id || undefined;
   return {
     id: row.id,
     hotelId: row.hotelId,
     hotelName: row.hotel?.name,
     hotelNameAm: row.hotel?.nameAm,
     hotelNameOm: row.hotel?.nameOm,
+    menuItemId,
+    menuItemName: row.menuItem?.name || undefined,
     title: row.title,
     titleAm: row.titleAm || undefined,
     titleOm: row.titleOm || undefined,
     body: row.body,
     bodyAm: row.bodyAm || undefined,
     bodyOm: row.bodyOm || undefined,
-    image: row.image || row.hotel?.image || "",
+    image: row.image || row.menuItem?.image || row.hotel?.image || "",
     active: row.active,
     startsAt: row.startsAt ? new Date(row.startsAt).toISOString() : "",
     endsAt: row.endsAt ? new Date(row.endsAt).toISOString() : "",
-    href: `/customer/restaurants/${row.hotelId}`,
+    href: menuItemId
+      ? `/customer/items/${menuItemId}`
+      : `/customer/restaurants/${row.hotelId}`,
   };
 }
 

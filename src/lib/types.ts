@@ -129,6 +129,9 @@ export interface Promotion {
   hotelName?: string;
   hotelNameAm?: string;
   hotelNameOm?: string;
+  /** When set, tapping the promo opens / orders this dish. */
+  menuItemId?: string;
+  menuItemName?: string;
   title: string;
   titleAm?: string;
   titleOm?: string;

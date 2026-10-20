@@ -19,6 +19,7 @@ class AppState extends ChangeNotifier {
   List<Hotel> hotels = [];
   List<MenuItem> menu = [];
   List<MenuItem> popular = [];
+  List<Promotion> promotions = [];
   List<CartLine> _localCart = [];
 
   ApiClient get api => _api;
@@ -50,7 +51,7 @@ class AppState extends ChangeNotifier {
       }
       // Main catalog only after a signed-in session.
       if (me.user != null) {
-        await Future.wait([loadHotels(), loadPopular()]);
+        await Future.wait([loadHotels(), loadPopular(), loadPromotions()]);
       }
     } catch (e) {
       error = e.toString();
@@ -142,7 +143,7 @@ class AppState extends ChangeNotifier {
     }) as Map<String, dynamic>;
     _applyMe(data);
     notifyListeners();
-    await Future.wait([loadHotels(), loadPopular()]);
+    await Future.wait([loadHotels(), loadPopular(), loadPromotions()]);
   }
 
   Future<void> register({
@@ -164,7 +165,7 @@ class AppState extends ChangeNotifier {
     }) as Map<String, dynamic>;
     _applyMe(data);
     notifyListeners();
-    await Future.wait([loadHotels(), loadPopular()]);
+    await Future.wait([loadHotels(), loadPopular(), loadPromotions()]);
   }
 
   Future<void> logout() async {
@@ -175,6 +176,10 @@ class AppState extends ChangeNotifier {
       cart: List.of(_localCart),
       cartTotal: cartTotal,
     );
+    hotels = [];
+    popular = [];
+    promotions = [];
+    menu = [];
     await _persistToken(null);
     notifyListeners();
   }
@@ -194,6 +199,15 @@ class AppState extends ChangeNotifier {
     popular = data
         .whereType<Map<String, dynamic>>()
         .map(MenuItem.fromJson)
+        .toList();
+    notifyListeners();
+  }
+
+  Future<void> loadPromotions() async {
+    final data = await _api.get('/api/promotions') as List<dynamic>;
+    promotions = data
+        .whereType<Map<String, dynamic>>()
+        .map(Promotion.fromJson)
         .toList();
     notifyListeners();
   }

@@ -284,6 +284,39 @@ class Order {
       status == 'pending_payment' || paymentStatus == 'pending';
 }
 
+class Promotion {
+  Promotion({
+    required this.id,
+    required this.hotelId,
+    required this.title,
+    required this.body,
+    required this.image,
+    this.hotelName,
+    this.menuItemId,
+    this.menuItemName,
+  });
+
+  final String id;
+  final String hotelId;
+  final String title;
+  final String body;
+  final String image;
+  final String? hotelName;
+  final String? menuItemId;
+  final String? menuItemName;
+
+  factory Promotion.fromJson(Map<String, dynamic> j) => Promotion(
+        id: j['id'] as String,
+        hotelId: (j['hotelId'] as String?) ?? '',
+        title: (j['title'] as String?) ?? '',
+        body: (j['body'] as String?) ?? '',
+        image: (j['image'] as String?) ?? '',
+        hotelName: j['hotelName'] as String?,
+        menuItemId: j['menuItemId'] as String?,
+        menuItemName: j['menuItemName'] as String?,
+      );
+}
+
 class HotelReview {
   HotelReview({
     required this.id,

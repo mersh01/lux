@@ -1,10 +1,11 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { PromoMenuFields } from "@/components/admin/PromoMenuFields";
 import { AppHeader } from "@/components/layout/AppShell";
 import { Button } from "@/components/ui/Button";
 import { DataPagination, DataTable, DataTableToolbar, type DataColumn, type DataFilter } from "@/components/ui/DataTable";
-import { Field, ImageField, SelectField, TextAreaField } from "@/components/ui/Fields";
+import { Field, ImageField, TextAreaField } from "@/components/ui/Fields";
 import { Modal } from "@/components/ui/Modal";
 import { api } from "@/lib/api";
 import { errorText } from "@/lib/errorText";
@@ -117,7 +118,14 @@ export default function AdminPromosPage() {
       id: "hotel",
       header: t("list.hotel"),
       sortable: true,
-      cell: (promo) => pickLocalized(locale, promo.hotelName ?? "", promo.hotelNameAm, promo.hotelNameOm) || "—",
+      cell: (promo) => (
+        <div>
+          <p>{pickLocalized(locale, promo.hotelName ?? "", promo.hotelNameAm, promo.hotelNameOm) || "—"}</p>
+          {promo.menuItemName ? (
+            <p className="text-xs text-muted">{promo.menuItemName}</p>
+          ) : null}
+        </div>
+      ),
     },
     { id: "starts", header: t("promo.starts"), sortable: true, cell: (promo) => formatWhen(promo.startsAt) },
     { id: "ends", header: t("promo.ends"), sortable: true, cell: (promo) => formatWhen(promo.endsAt) },
@@ -162,6 +170,7 @@ export default function AdminPromosPage() {
                 method: "POST",
                 body: JSON.stringify({
                   hotelId: String(form.get("hotelId")),
+                  menuItemId: String(form.get("menuItemId") || "") || null,
                   title: String(form.get("title")),
                   titleAm: String(form.get("titleAm")),
                   titleOm: String(form.get("titleOm")),
@@ -183,14 +192,7 @@ export default function AdminPromosPage() {
             }
           }}
         >
-          <SelectField name="hotelId" label={t("promo.hotel")} required>
-            <option value="">{t("promo.hotel")}</option>
-            {(hotels ?? []).map((hotel) => (
-              <option key={hotel.id} value={hotel.id}>
-                {pickLocalized(locale, hotel.name, hotel.nameAm, hotel.nameOm)}
-              </option>
-            ))}
-          </SelectField>
+          <PromoMenuFields hotels={hotels ?? []} />
           <Field name="title" label={t("hotel.promoTitle")} required />
           <Field name="titleAm" label="Amharic title" />
           <Field name="titleOm" label="Afaan Oromoo title" />
@@ -267,6 +269,7 @@ export default function AdminPromosPage() {
                   method: "PATCH",
                   body: JSON.stringify({
                     hotelId: String(form.get("hotelId")),
+                    menuItemId: String(form.get("menuItemId") || "") || null,
                     title: String(form.get("title")),
                     titleAm: String(form.get("titleAm")),
                     titleOm: String(form.get("titleOm")),
@@ -286,13 +289,11 @@ export default function AdminPromosPage() {
               }
             }}
           >
-            <SelectField name="hotelId" label={t("promo.hotel")} defaultValue={promo.hotelId} required>
-              {(hotels ?? []).map((place) => (
-                <option key={place.id} value={place.id}>
-                  {pickLocalized(locale, place.name, place.nameAm, place.nameOm)}
-                </option>
-              ))}
-            </SelectField>
+            <PromoMenuFields
+              hotels={hotels ?? []}
+              defaultHotelId={promo.hotelId}
+              defaultMenuItemId={promo.menuItemId || ""}
+            />
             <Field name="title" label={t("hotel.promoTitle")} defaultValue={promo.title} required />
             <Field name="titleAm" label="Amharic title" defaultValue={promo.titleAm} />
             <Field name="titleOm" label="Afaan Oromoo title" defaultValue={promo.titleOm} />

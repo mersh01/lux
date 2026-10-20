@@ -9,8 +9,14 @@ import '../widgets/lux_widgets.dart';
 import 'login_screen.dart';
 
 class RestaurantScreen extends StatefulWidget {
-  const RestaurantScreen({super.key, required this.hotel});
+  const RestaurantScreen({
+    super.key,
+    required this.hotel,
+    this.focusMenuItemId,
+  });
   final Hotel hotel;
+  /// When set (e.g. from a promo), highlight that dish after load.
+  final String? focusMenuItemId;
 
   @override
   State<RestaurantScreen> createState() => _RestaurantScreenState();
@@ -35,7 +41,31 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
     });
     try {
       final items = await context.read<AppState>().loadMenu(widget.hotel.id);
-      if (mounted) setState(() => _items = items);
+      if (!mounted) return;
+      setState(() => _items = items);
+      final focusId = widget.focusMenuItemId;
+      if (focusId != null && focusId.isNotEmpty) {
+        final focus = items.where((i) => i.id == focusId).toList();
+        if (focus.isNotEmpty) {
+          final cat = focus.first.category;
+          if (cat != null && cat.isNotEmpty) {
+            setState(() => _category = cat);
+          }
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(focus.first.name),
+                action: SnackBarAction(
+                  label: 'Add',
+                  onPressed: () => _add(focus.first),
+                ),
+                duration: const Duration(seconds: 5),
+              ),
+            );
+          });
+        }
+      }
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
     } finally {
@@ -200,16 +230,25 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
                 separatorBuilder: (_, _) => const SizedBox(height: 10),
                 itemBuilder: (context, i) {
                   final item = shown[i];
-                  return MenuRow(
-                    name: item.name,
-                    description: item.description,
-                    priceLabel: money(item.price),
-                    imageUrl: item.image,
-                    liked: item.liked,
-                    likes: item.likes,
-                    canLike: item.canLike,
-                    onAdd: () => _add(item),
-                    onLike: () => _like(item),
+                  final focused = item.id == widget.focusMenuItemId;
+                  return DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(LuxColors.radiusLg),
+                      border: focused
+                          ? Border.all(color: LuxColors.primary, width: 2)
+                          : null,
+                    ),
+                    child: MenuRow(
+                      name: item.name,
+                      description: item.description,
+                      priceLabel: money(item.price),
+                      imageUrl: item.image,
+                      liked: item.liked,
+                      likes: item.likes,
+                      canLike: item.canLike,
+                      onAdd: () => _add(item),
+                      onLike: () => _like(item),
+                    ),
                   );
                 },
               ),

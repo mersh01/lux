@@ -4,6 +4,21 @@ import { promoDto } from "@/lib/serializers";
 import { coordsFromUrl, livePlace, viewerPlace, visibleInCity } from "@/lib/placeFilter";
 
 const hotelSelect = { name: true, nameAm: true, nameOm: true, image: true, lat: true, lng: true, address: true };
+const menuSelect = { id: true, name: true, image: true, hotelId: true };
+const promoInclude = {
+  hotel: { select: hotelSelect },
+  menuItem: { select: menuSelect },
+} as const;
+
+async function resolveMenuItemId(hotelId: string, menuItemId?: string | null) {
+  const id = menuItemId?.trim() || "";
+  if (!id) return null;
+  const item = await prisma.menuItem.findFirst({
+    where: { id, hotelId },
+    select: { id: true },
+  });
+  return item?.id ?? null;
+}
 
 function parseWhen(value?: string) {
   if (!value?.trim()) return null;
@@ -22,7 +37,7 @@ export async function GET(request: Request) {
       await requireSession(["admin"]);
       const rows = await prisma.promotion.findMany({
         where: hotelIdParam ? { hotelId: hotelIdParam } : {},
-        include: { hotel: { select: hotelSelect } },
+        include: promoInclude,
         orderBy: { startsAt: "desc" },
       });
       return Response.json(rows.map(promoDto));
@@ -34,7 +49,7 @@ export async function GET(request: Request) {
         active: true,
         ...(hotelIdParam ? { hotelId: hotelIdParam } : {}),
       },
-      include: { hotel: { select: hotelSelect } },
+      include: promoInclude,
       orderBy: { startsAt: "desc" },
     });
     const viewer = livePlace(await viewerPlace(session?.id ?? null), coordsFromUrl(request.url));
@@ -65,6 +80,7 @@ export async function POST(request: Request) {
       bodyOm?: string;
       image?: string;
       hotelId?: string;
+      menuItemId?: string | null;
       active?: boolean;
       startsAt?: string;
       endsAt?: string;
@@ -75,9 +91,11 @@ export async function POST(request: Request) {
       return jsonError("promo.required", 400);
     }
     if (endsAt <= startsAt) return jsonError("promo.invalidDates", 400);
+    const menuItemId = await resolveMenuItemId(body.hotelId, body.menuItemId);
     const created = await prisma.promotion.create({
       data: {
         hotelId: body.hotelId,
+        menuItemId,
         title: body.title.trim(),
         titleAm: body.titleAm?.trim() || "",
         titleOm: body.titleOm?.trim() || "",
@@ -89,7 +107,7 @@ export async function POST(request: Request) {
         startsAt,
         endsAt,
       },
-      include: { hotel: { select: hotelSelect } },
+      include: promoInclude,
     });
     return Response.json(promoDto(created));
   } catch (error) {

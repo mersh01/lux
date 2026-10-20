@@ -77,6 +77,32 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  void _openPromo(Promotion promo, AppState state) {
+    Hotel? hotel;
+    for (final h in state.hotels) {
+      if (h.id == promo.hotelId) {
+        hotel = h;
+        break;
+      }
+    }
+    hotel ??= Hotel(
+      id: promo.hotelId,
+      name: promo.hotelName ?? 'Restaurant',
+      description: '',
+      image: promo.image,
+      address: '',
+      comingSoon: false,
+    );
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => RestaurantScreen(
+          hotel: hotel!,
+          focusMenuItemId: promo.menuItemId,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
@@ -160,6 +186,36 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
         ),
+        if ((_view == 'home' || _view == 'restaurants') &&
+            state.promotions.isNotEmpty &&
+            q.isEmpty) ...[
+          const SliverPadding(
+            padding: EdgeInsets.fromLTRB(16, 20, 16, 0),
+            sliver: SliverToBoxAdapter(child: SectionHeader('Promotions')),
+          ),
+          SliverToBoxAdapter(
+            child: SizedBox(
+              height: 168,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                itemCount: state.promotions.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 12),
+                itemBuilder: (context, i) {
+                  final promo = state.promotions[i];
+                  return PromoCard(
+                    title: promo.title,
+                    body: promo.body,
+                    imageUrl: promo.image,
+                    hotelName: promo.hotelName,
+                    menuItemName: promo.menuItemName,
+                    onTap: () => _openPromo(promo, state),
+                  );
+                },
+              ),
+            ),
+          ),
+        ],
         if (_view == 'home' || _view == 'restaurants') ...[
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),

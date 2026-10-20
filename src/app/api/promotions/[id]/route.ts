@@ -8,6 +8,23 @@ function parseWhen(value?: string) {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
+const hotelSelect = { name: true, nameAm: true, nameOm: true, image: true };
+const menuSelect = { id: true, name: true, image: true, hotelId: true };
+const promoInclude = {
+  hotel: { select: hotelSelect },
+  menuItem: { select: menuSelect },
+} as const;
+
+async function resolveMenuItemId(hotelId: string, menuItemId?: string | null) {
+  const id = menuItemId?.trim() || "";
+  if (!id) return null;
+  const item = await prisma.menuItem.findFirst({
+    where: { id, hotelId },
+    select: { id: true },
+  });
+  return item?.id ?? null;
+}
+
 export async function DELETE(_request: Request, context: { params: Promise<{ id: string }> }) {
   try {
     await requireSession(["admin"]);
@@ -37,6 +54,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
       bodyOm?: string;
       image?: string;
       hotelId?: string;
+      menuItemId?: string | null;
       startsAt?: string;
       endsAt?: string;
     };
@@ -47,6 +65,12 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     const nextStart = startsAt ?? promo.startsAt;
     const nextEnd = endsAt ?? promo.endsAt;
     if (nextEnd <= nextStart) return jsonError("promo.invalidDates", 400);
+    const hotelId =
+      typeof body.hotelId === "string" && body.hotelId.trim() ? body.hotelId.trim() : promo.hotelId;
+    const menuItemId =
+      body.menuItemId !== undefined
+        ? await resolveMenuItemId(hotelId, body.menuItemId)
+        : undefined;
     const updated = await prisma.promotion.update({
       where: { id },
       data: {
@@ -58,11 +82,12 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
         ...(typeof body.bodyAm === "string" ? { bodyAm: body.bodyAm.trim() } : {}),
         ...(typeof body.bodyOm === "string" ? { bodyOm: body.bodyOm.trim() } : {}),
         ...(typeof body.image === "string" ? { image: body.image.trim() } : {}),
-        ...(typeof body.hotelId === "string" && body.hotelId ? { hotelId: body.hotelId } : {}),
+        ...(hotelId !== promo.hotelId ? { hotelId } : {}),
+        ...(menuItemId !== undefined ? { menuItemId } : {}),
         ...(startsAt ? { startsAt } : {}),
         ...(endsAt ? { endsAt } : {}),
       },
-      include: { hotel: { select: { name: true, nameAm: true, nameOm: true, image: true } } },
+      include: promoInclude,
     });
     return Response.json(promoDto(updated));
   } catch (error) {

@@ -454,3 +454,110 @@ class SectionHeader extends StatelessWidget {
     );
   }
 }
+
+class PromoCard extends StatelessWidget {
+  const PromoCard({
+    super.key,
+    required this.title,
+    required this.body,
+    required this.imageUrl,
+    required this.onTap,
+    this.hotelName,
+    this.menuItemName,
+  });
+
+  final String title;
+  final String body;
+  final String imageUrl;
+  final String? hotelName;
+  final String? menuItemName;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final subtitle = menuItemName?.isNotEmpty == true
+        ? menuItemName!
+        : (hotelName ?? '');
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(LuxColors.radiusLg),
+        child: Ink(
+          width: MediaQuery.sizeOf(context).width * 0.82,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(LuxColors.radiusLg),
+            color: LuxColors.header,
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(LuxColors.radiusLg),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (imageUrl.isNotEmpty)
+                  LuxNetworkImage(url: imageUrl)
+                else
+                  const ColoredBox(color: LuxColors.header),
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Color(0x26000000),
+                        Color(0xCC000000),
+                      ],
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      if (subtitle.isNotEmpty)
+                        Text(
+                          subtitle.toUpperCase(),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.8,
+                          ),
+                        ),
+                      const SizedBox(height: 4),
+                      Text(
+                        title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          height: 1.2,
+                        ),
+                      ),
+                      if (body.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          body,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Color(0xF2FFFFFF),
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

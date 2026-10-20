@@ -57,7 +57,7 @@ function CustomerHomeInner() {
   const { data: menu, reload: reloadMenu, loading: menuLoading } = useQuery<MenuItem[]>(
     coords && restaurantsOn ? `/api/menu?popular=1&${geo}` : null,
   );
-  const { data: promos } = useQuery<Promotion[]>(coords ? `/api/promotions?${geo}` : null);
+  const { data: promos } = useQuery<Promotion[]>(`/api/promotions${geo ? `?${geo}` : ""}`);
   const [hits, setHits] = useState<{ dishes: MenuItem[]; hotels: HotelType[] } | null>(null);
   const [searching, setSearching] = useState(false);
 

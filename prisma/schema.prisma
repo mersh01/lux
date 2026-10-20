@@ -84,21 +84,24 @@ model Hotel {
 }
 
 model Promotion {
-  id        String   @id @default(cuid())
-  hotelId   String
-  title     String
-  titleAm   String   @default("")
-  titleOm   String   @default("")
-  body      String   @default("")
-  bodyAm    String   @default("")
-  bodyOm    String   @default("")
-  image     String   @default("")
-  active    Boolean  @default(true)
-  startsAt  DateTime @default(now())
-  endsAt    DateTime @default(now())
-  createdAt DateTime @default(now())
+  id         String   @id @default(cuid())
+  hotelId    String
+  /** Optional: deep-link promo to a specific dish (add / open that menu item). */
+  menuItemId String?
+  title      String
+  titleAm    String   @default("")
+  titleOm    String   @default("")
+  body       String   @default("")
+  bodyAm     String   @default("")
+  bodyOm     String   @default("")
+  image      String   @default("")
+  active     Boolean  @default(true)
+  startsAt   DateTime @default(now())
+  endsAt     DateTime @default(now())
+  createdAt  DateTime @default(now())
 
-  hotel Hotel @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+  hotel    Hotel     @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+  menuItem MenuItem? @relation(fields: [menuItemId], references: [id], onDelete: SetNull)
 }
 
 model MenuItem {
@@ -116,11 +119,12 @@ model MenuItem {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  hotel     Hotel      @relation(fields: [hotelId], references: [id], onDelete: Cascade)
-  cartItems CartItem[]
-  likes     MenuLike[]
+  hotel      Hotel       @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+  cartItems  CartItem[]
+  likes      MenuLike[]
   orderItems OrderItem[]
   ratings    MenuItemRating[]
+  promotions Promotion[]
 }
 
 model MenuLike {
