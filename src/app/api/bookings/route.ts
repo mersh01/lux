@@ -1,5 +1,6 @@
 import { catchRoute, jsonError, requireSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { hasFeature } from "@/lib/features";
 import { bookingDto, hotelIdFor } from "@/lib/serializers";
 import { hotelAudience, notifyUsers } from "@/lib/notify";
 import { viewerPlace, visibleInCity } from "@/lib/placeFilter";
@@ -9,6 +10,7 @@ import { hotelActor } from "@/lib/hotelActor";
 import { assertPerm } from "@/lib/permissions";
 import { readRoomImages } from "@/lib/roomImage";
 import { nightsBetween, stayIsOpen, todayStamp } from "@/lib/roomAvailability";
+import { getSettings } from "@/lib/settings";
 
 export async function GET(request: Request) {
   try {
@@ -63,11 +65,27 @@ export async function POST(request: Request) {
     if (nights < 1) return jsonError("book.invalidDates", 400);
     const room = await prisma.room.findUnique({
       where: { id: body.roomId },
-      include: { hotel: { select: { lat: true, lng: true, address: true, comingSoon: true } } },
+      include: {
+        hotel: {
+          select: {
+            lat: true,
+            lng: true,
+            address: true,
+            comingSoon: true,
+            kind: true,
+            enabledFeatures: true,
+          },
+        },
+      },
     });
     if (!room) return jsonError("Room not found", 404);
     if (room.hotel.comingSoon && session.role === "customer") return jsonError("comingSoon", 400);
     if (session.role === "customer") {
+      const platform = await getSettings();
+      if (platform.enableHotels === false) return jsonError("settings.hotelsOff", 400);
+      if (room.hotel.kind === "restaurant" || !hasFeature(room.hotel, "rooms")) {
+        return jsonError("book.closed", 400);
+      }
       const viewer = await viewerPlace(session.id);
       if (!visibleInCity(viewer, room.hotel)) return jsonError("city.blocked", 400);
     } else {

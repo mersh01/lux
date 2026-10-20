@@ -1,4 +1,4 @@
-import { canSwitchRoles, catchRoute, readSession, setSessionCookie } from "@/lib/auth";
+import { catchRoute, readSession, setSessionCookie } from "@/lib/auth";
 import { mePayload } from "@/lib/me";
 import { prisma } from "@/lib/prisma";
 
@@ -9,15 +9,12 @@ export async function GET() {
     if (
       payload.user &&
       session &&
-      ((payload.user.hotelId ?? null) !== session.hotelId ||
-        payload.user.role !== session.role ||
-        Boolean(payload.user.canSwitch) !== Boolean(session.switcher))
+      ((payload.user.hotelId ?? null) !== session.hotelId || payload.user.role !== session.role)
     ) {
       await setSessionCookie({
         id: payload.user.id,
         role: payload.user.role,
         hotelId: payload.user.hotelId ?? null,
-        switcher: canSwitchRoles(payload.user.email),
       });
     }
     return Response.json(payload);

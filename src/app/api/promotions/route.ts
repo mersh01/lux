@@ -40,7 +40,12 @@ export async function GET(request: Request) {
     const viewer = livePlace(await viewerPlace(session?.id ?? null), coordsFromUrl(request.url));
     return Response.json(
       rows
-        .filter((row) => row.startsAt <= now && row.endsAt >= now && visibleInCity(viewer, row.hotel))
+        .filter((row) => {
+          if (row.startsAt > now || row.endsAt < now) return false;
+          // Restaurant-scoped fetch (QR / venue page): show that hotel's promos without city gate.
+          if (hotelIdParam) return true;
+          return visibleInCity(viewer, row.hotel);
+        })
         .map(promoDto),
     );
   } catch (error) {

@@ -11,7 +11,28 @@ import type { Booking } from "@/lib/types";
 
 export default function CustomerBookingsPage() {
   const { t } = useApp();
-  const { data: bookings, loading } = useQuery<Booking[]>("/api/bookings");
+  const { data: platform } = useQuery<{ enableHotels?: boolean }>("/api/settings");
+  const hotelsOn = platform?.enableHotels !== false;
+  const { data: bookings, loading } = useQuery<Booking[]>(hotelsOn ? "/api/bookings" : null);
+
+  if (platform && !hotelsOn) {
+    return (
+      <>
+        <div className="-mx-4 -mt-4 mb-4 lg:-mx-6 lg:mb-6">
+          <AppHeader title={t("bookings.title")} />
+        </div>
+        <EmptyState
+          title={t("settings.hotelsOff")}
+          body={t("settings.hotelsOffBody")}
+          action={
+            <Link href="/customer">
+              <Button>{t("nav.home")}</Button>
+            </Link>
+          }
+        />
+      </>
+    );
+  }
 
   return (
     <>

@@ -77,7 +77,7 @@ export default function HotelRoomsPage() {
       {!rooms?.length ? (
         <EmptyState title={t("hotel.noRooms")} body={t("hotel.noRoomsBody")} />
       ) : (
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {rooms.map((room) => (
             <RoomCard
               key={room.id}
@@ -104,11 +104,11 @@ export default function HotelRoomsPage() {
       ) : null}
       <div className="mt-4 grid gap-3 md:grid-cols-2">
         {(bookings ?? []).map((booking) => (
-          <Card key={booking.id} padded={false}>
+          <Card key={booking.id} padded={false} className="min-w-0">
             {booking.roomImage ? (
-              <img src={booking.roomImage} alt="" className="h-36 w-full object-cover" />
+              <img src={booking.roomImage} alt="" className="aspect-[16/10] w-full object-cover" />
             ) : null}
-            <div className="p-4">
+            <div className="min-w-0 p-4">
             <div className="flex items-start justify-between">
               <div>
                 <p className="font-bold">{booking.guestName}</p>
@@ -187,13 +187,13 @@ function RoomCard({
   const [image, setImage] = useState(room.image ?? "");
 
   return (
-    <Card padded={false}>
+    <Card padded={false} className="min-w-0">
       {room.image ? (
-        <img src={room.image} alt="" className="h-40 w-full object-cover" />
+        <img src={room.image} alt="" className="aspect-[16/10] w-full object-cover" />
       ) : (
-        <div className="grid h-28 place-items-center bg-surface-muted text-sm text-muted">{t("hotel.photo")}</div>
+        <div className="grid aspect-[16/10] place-items-center bg-surface-muted text-sm text-muted">{t("hotel.photo")}</div>
       )}
-      <div className="p-4">
+      <div className="min-w-0 p-4">
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-lg font-bold">{t("nav.rooms")} {room.number}</p>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { ImagePlus, MessageCircle, MoreHorizontal, X } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
 import { Rating } from "@/components/ui/Primitives";
@@ -105,13 +106,16 @@ export function CommentRow({
   onOpenPhoto,
   onReport,
   onDelete,
+  moderate,
 }: {
   review: HotelReview;
   onOpenPhoto?: (src: string) => void;
   onReport?: () => void;
   onDelete?: () => void;
+  moderate?: boolean;
 }) {
   const { t } = useApp();
+  const canRemove = Boolean(onDelete && (review.mine || moderate));
   return (
     <article className="flex items-start gap-3 px-4 py-3">
       <Avatar name={review.userName} />
@@ -119,7 +123,7 @@ export function CommentRow({
         <div className="rounded-2xl bg-surface-muted px-3 py-2">
           <div className="flex items-start justify-between gap-2">
             <p className="text-sm font-semibold">{review.mine ? t("reviews.your") : review.userName}</p>
-            {review.mine && onDelete ? (
+            {canRemove ? (
               <button type="button" className="text-xs font-medium text-muted hover:text-ink" onClick={onDelete}>
                 {t("reviews.delete")}
               </button>
@@ -174,6 +178,7 @@ export function CommentSheet({
   onReport,
   onDelete,
   onOpenPhoto,
+  moderate,
 }: {
   open: boolean;
   title: string;
@@ -187,8 +192,9 @@ export function CommentSheet({
   onHotel: (next: Hotel) => void;
   onSaved?: () => Promise<void> | void;
   onReport?: (id: string) => void;
-  onDelete?: () => void;
+  onDelete?: (id: string) => void;
   onOpenPhoto?: (src: string) => void;
+  moderate?: boolean;
 }) {
   const { t } = useApp();
 
@@ -228,7 +234,8 @@ export function CommentSheet({
                 review={review}
                 onOpenPhoto={onOpenPhoto}
                 onReport={review.mine ? undefined : () => onReport?.(review.id)}
-                onDelete={review.mine ? onDelete : undefined}
+                onDelete={onDelete && (review.mine || moderate) ? () => onDelete(review.id) : undefined}
+                moderate={moderate}
               />
             ))
           )}
@@ -412,6 +419,20 @@ export function SocialComposer({
     if (startOpen) setOpen(true);
     if (startPhoto) setWantPhoto(true);
   }, [startOpen, startPhoto]);
+
+  if (!user) {
+    return (
+      <div className="flex items-center justify-between gap-3 px-4 py-3">
+        <p className="text-sm text-muted">{t("reviews.signInToWrite")}</p>
+        <Link
+          href={`/?next=${encodeURIComponent(`/customer/restaurants/${hotel.id}?rate=1`)}`}
+          className="shrink-0 rounded-md bg-header px-3 py-2 text-xs font-semibold text-header-ink"
+        >
+          {t("auth.signIn")}
+        </Link>
+      </div>
+    );
+  }
 
   if (!canReview && !canEdit) {
     return needOrder ? <p className="px-4 py-3 text-sm text-muted">{t("reviews.needOrderBody")}</p> : null;

@@ -1,6 +1,8 @@
 import { prisma } from "./prisma";
 import { hotelAudience, notifyUsers } from "./notify";
 import { canonicalOrderStatus, recordOrderEvents } from "./orderWorkflow";
+import { notifyHotelNewOrder } from "./sse";
+import { notifyTelegramOrderPaid } from "./telegram/notify";
 
 export async function fulfillPaidOrders(paymentRef: string) {
   const pending = await prisma.order.findMany({
@@ -46,6 +48,18 @@ export async function fulfillPaidOrders(paymentRef: string) {
       params: { number: order.number, name: order.hotel?.name ?? "" },
       href: "/hotel/orders",
       kind: "order",
+    });
+    notifyHotelNewOrder(order.hotelId, {
+      id: order.id,
+      number: order.number,
+      type: order.type,
+    });
+    await notifyTelegramOrderPaid({
+      id: order.id,
+      number: order.number,
+      total: order.total,
+      customerId: order.customerId,
+      hotelId: order.hotelId,
     });
   }
   return prisma.order.findMany({

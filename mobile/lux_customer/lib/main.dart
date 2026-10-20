@@ -1,0 +1,62 @@
+import 'dart:io' show Platform;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import 'config.dart';
+import 'screens/shell.dart';
+import 'state/app_state.dart';
+import 'theme.dart';
+
+String defaultApiBase() {
+  if (Config.apiBase.isNotEmpty) {
+    return Config.apiBase.replaceAll(RegExp(r'/$'), '');
+  }
+  if (!kIsWeb && Platform.isAndroid) {
+    return 'http://10.0.2.2:3000';
+  }
+  return 'http://127.0.0.1:3000';
+}
+
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(LuxCustomerApp(baseUrl: defaultApiBase()));
+}
+
+class LuxCustomerApp extends StatelessWidget {
+  const LuxCustomerApp({super.key, required this.baseUrl});
+
+  final String baseUrl;
+
+  @override
+  Widget build(BuildContext context) {
+    return ChangeNotifierProvider(
+      create: (_) => AppState(baseUrl: baseUrl)..bootstrap(),
+      child: MaterialApp(
+        title: 'Lux',
+        debugShowCheckedModeBanner: false,
+        theme: LuxTheme.dark(),
+        home: const _Boot(),
+      ),
+    );
+  }
+}
+
+class _Boot extends StatelessWidget {
+  const _Boot();
+
+  @override
+  Widget build(BuildContext context) {
+    final loading = context.watch<AppState>().loading;
+    if (loading) {
+      return const Scaffold(
+        backgroundColor: LuxColors.bg,
+        body: Center(
+          child: CircularProgressIndicator(color: LuxColors.primary),
+        ),
+      );
+    }
+    return const AppShell();
+  }
+}

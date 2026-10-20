@@ -1,5 +1,6 @@
 import { catchRoute, jsonError, readSession, requireSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { hotelAcceptsChannel, normalizeChannelsBody, stringifyOrderChannels } from "@/lib/orderChannels";
 import { hotelDto, hotelInclude } from "@/lib/serializers";
 import { coordsFromUrl, livePlace, viewerPlace, visibleInCity } from "@/lib/placeFilter";
 import { hotelActor } from "@/lib/hotelActor";
@@ -19,6 +20,15 @@ export async function GET(request: Request, ctx: Ctx) {
       : null;
     const viewer = livePlace(await viewerPlace(session?.id ?? null), coordsFromUrl(request.url));
     if (!seated && !visibleInCity(viewer, hotel)) return jsonError("city.blocked", 404);
+    // QR-only venues: allow table session; otherwise require a browse channel.
+    if (
+      !seated &&
+      (!session || session.role === "customer") &&
+      !hotelAcceptsChannel(hotel, "web") &&
+      !hotelAcceptsChannel(hotel, "app")
+    ) {
+      return jsonError("channel.webOff", 403);
+    }
     return Response.json(await hotelDto(hotel, session?.id));
   } catch (error) {
     return catchRoute(error);
@@ -63,6 +73,9 @@ export async function PATCH(request: Request, ctx: Ctx) {
         ...(typeof body.acceptsDelivery === "boolean" ? { acceptsDelivery: body.acceptsDelivery } : {}),
         ...(typeof body.acceptsPickup === "boolean" ? { acceptsPickup: body.acceptsPickup } : {}),
         ...(typeof body.acceptsDineIn === "boolean" ? { acceptsDineIn: body.acceptsDineIn } : {}),
+        ...(normalizeChannelsBody(body.orderChannels)
+          ? { orderChannels: stringifyOrderChannels(normalizeChannelsBody(body.orderChannels)!) }
+          : {}),
       },
       include: hotelInclude,
     });

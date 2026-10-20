@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Primitives";
 import { Field, FormError } from "@/components/ui/Fields";
 import { LanguageSwitcher } from "@/components/layout/LanguageSwitcher";
-import { RoleSwitcher } from "@/components/layout/RoleSwitcher";
+import { errorText } from "@/lib/errorText";
 import { useApp } from "@/lib/store";
 import { homePath } from "@/lib/types";
 
@@ -26,6 +26,7 @@ function WelcomeInner() {
   const nextPath = search.get("next") || "";
   const [mode, setMode] = useState<"login" | "register">("login");
   const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   if (!ready) return <div className="grid min-h-dvh place-items-center bg-bg text-muted">{t("auth.loading")}</div>;
@@ -33,6 +34,7 @@ function WelcomeInner() {
   async function onSetup(form: FormData) {
     setBusy(true);
     setError(null);
+    setInfo(null);
     try {
       const created = await setupAdmin({
         name: String(form.get("name")),
@@ -50,11 +52,16 @@ function WelcomeInner() {
   async function onLogin(form: FormData) {
     setBusy(true);
     setError(null);
+    setInfo(null);
     try {
       const signedIn = await login(String(form.get("email")), String(form.get("password")));
-      router.push(nextPath.startsWith("/q/") && signedIn.role === "customer" ? nextPath : homePath(signedIn.role));
+      const dest =
+        signedIn.role === "customer" && (nextPath.startsWith("/q/") || nextPath.startsWith("/customer"))
+          ? nextPath
+          : homePath(signedIn.role);
+      router.push(dest);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("ui.errorBody"));
+      setError(errorText(err, t));
     } finally {
       setBusy(false);
     }
@@ -63,17 +70,27 @@ function WelcomeInner() {
   async function onRegister(form: FormData) {
     setBusy(true);
     setError(null);
+    setInfo(null);
     try {
-      const created = await register({
+      const result = await register({
         name: String(form.get("name")),
         email: String(form.get("email")),
         password: String(form.get("password")),
         phone: String(form.get("phone") || ""),
         role: "customer",
       });
-      router.push(nextPath.startsWith("/q/") && created.role === "customer" ? nextPath : homePath(created.role));
+      if ("passwordSentViaTelegram" in result) {
+        setMode("login");
+        setInfo(t("auth.passwordSentTelegram"));
+        return;
+      }
+      const dest =
+        result.role === "customer" && (nextPath.startsWith("/q/") || nextPath.startsWith("/customer"))
+          ? nextPath
+          : homePath(result.role);
+      router.push(dest);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("ui.errorBody"));
+      setError(errorText(err, t));
     } finally {
       setBusy(false);
     }
@@ -124,11 +141,6 @@ function WelcomeInner() {
             {user ? (
               <div className="mb-4 rounded-md bg-surface-muted p-3 text-sm">
                 {t("auth.signedInAs")} {user.name} ({user.role.replaceAll("_", " ")})
-                {user.canSwitch ? (
-                  <div className="mt-2">
-                    <RoleSwitcher />
-                  </div>
-                ) : null}
                 <div className="mt-3 flex gap-2">
                   <Button size="sm" onClick={() => router.push(homePath(user.role))}>
                     {t("auth.continue")}
@@ -139,14 +151,32 @@ function WelcomeInner() {
                 </div>
               </div>
             ) : null}
+            {!user ? (
+              <p className="mb-4 text-center">
+                <a href="/customer/reviews" className="text-sm font-medium text-primary hover:underline">
+                  {t("auth.browseReviews")}
+                </a>
+              </p>
+            ) : null}
             <div className="mb-5 grid grid-cols-2 gap-2">
-              <Button size="sm" variant={mode === "login" ? "primary" : "secondary"} onClick={() => setMode("login")}>
+              <Button
+                size="sm"
+                variant={mode === "login" ? "primary" : "secondary"}
+                onClick={() => {
+                  setMode("login");
+                  setError(null);
+                }}
+              >
                 {t("auth.signIn")}
               </Button>
               <Button
                 size="sm"
                 variant={mode === "register" ? "primary" : "secondary"}
-                onClick={() => setMode("register")}
+                onClick={() => {
+                  setMode("register");
+                  setError(null);
+                  setInfo(null);
+                }}
               >
                 {t("auth.createAccount")}
               </Button>
@@ -159,13 +189,14 @@ function WelcomeInner() {
                   void onLogin(new FormData(event.currentTarget));
                 }}
               >
-                <Field name="email" type="email" label={t("profile.email")} defaultValue="lux@lux.app" required />
-                <Field name="password" type="password" label={t("auth.password")} defaultValue="lux123" required />
-                <p className="text-xs text-muted">{t("auth.demoHint")}</p>
+                {info ? <p className="rounded-md bg-primary-soft px-3 py-2 text-sm text-ink">{info}</p> : null}
+                <Field name="email" type="email" label={t("profile.email")} required />
+                <Field name="password" type="password" label={t("auth.password")} required />
                 <FormError message={error} />
                 <Button className="w-full" disabled={busy}>
                   {busy ? t("auth.signingIn") : t("auth.signIn")}
                 </Button>
+                <p className="text-xs text-muted">{t("auth.loginTelegramHint")}</p>
               </form>
             ) : (
               <form
@@ -180,6 +211,7 @@ function WelcomeInner() {
                 <Field name="phone" label={t("profile.phone")} />
                 <Field name="password" type="password" label={t("auth.password")} minLength={8} required />
                 <p className="text-xs text-muted">{t("auth.staffHint")}</p>
+                <p className="text-xs text-muted">{t("auth.registerTelegramHint")}</p>
                 <FormError message={error} />
                 <Button className="w-full" disabled={busy}>
                   {busy ? t("auth.creating") : t("auth.createAccount")}

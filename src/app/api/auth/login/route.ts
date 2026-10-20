@@ -1,4 +1,4 @@
-import { catchRoute, canSwitchRoles, jsonError, setSessionCookie } from "@/lib/auth";
+import { catchRoute, jsonError, setSessionCookie } from "@/lib/auth";
 import { mePayload } from "@/lib/me";
 import { prisma } from "@/lib/prisma";
 import { clientKey, rateLimit } from "@/lib/rateLimit";
@@ -16,13 +16,12 @@ export async function POST(request: Request) {
     if (!user || !(await bcrypt.compare(body.password, user.password))) {
       return jsonError("Invalid email or password", 401);
     }
-    await setSessionCookie({
+    const token = await setSessionCookie({
       id: user.id,
       role: user.role as "customer",
       hotelId: user.hotelId,
-      switcher: canSwitchRoles(user.email),
     });
-    return Response.json(await mePayload(user.id));
+    return Response.json({ ...(await mePayload(user.id)), token });
   } catch (error) {
     return catchRoute(error);
   }

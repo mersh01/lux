@@ -2,8 +2,20 @@ import { catchRoute, jsonError } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { hotelActor } from "@/lib/hotelActor";
 import { assertPerm } from "@/lib/permissions";
+import type { DiningTable } from "@/lib/types";
 
 type Ctx = { params: Promise<{ id: string }> };
+
+function tableDto(row: { id: string; hotelId: string; label: string; token: string; active: boolean }): DiningTable {
+  return {
+    id: row.id,
+    hotelId: row.hotelId,
+    label: row.label,
+    token: row.token,
+    active: row.active,
+    qrPath: `/q/${row.token}`,
+  };
+}
 
 export async function PATCH(request: Request, ctx: Ctx) {
   try {
@@ -23,7 +35,7 @@ export async function PATCH(request: Request, ctx: Ctx) {
         ...(typeof body.label === "string" ? { label: body.label.trim() } : {}),
       },
     });
-    return Response.json(updated);
+    return Response.json(tableDto(updated));
   } catch (error) {
     return catchRoute(error);
   }

@@ -35,6 +35,11 @@ model User {
   likes         MenuLike[]
   reviews       Review[]
   notifications Notification[]
+  itemRatings          MenuItemRating[] @relation("ItemRatings")
+  riderRatingsGiven    RiderRating[]    @relation("RiderRatingsGiven")
+  riderRatingsReceived RiderRating[]    @relation("RiderRatingsReceived")
+  operatorCalls        CallOrder[]      @relation("OperatorCalls")
+  telegramSessions     TelegramSession[]
 }
 
 model Hotel {
@@ -57,6 +62,10 @@ model Hotel {
   acceptsDelivery  Boolean @default(true)
   acceptsPickup    Boolean @default(true)
   acceptsDineIn    Boolean @default(true)
+  enabledFeatures  String  @default("[\"menu\",\"orders\",\"rooms\",\"tables\",\"staff\",\"kitchen\",\"inventory\",\"reviews\",\"promotions\"]")
+  /** JSON array: web | app | qr | bot — where this venue accepts food orders. */
+  orderChannels    String  @default("[\"web\",\"app\",\"qr\",\"bot\"]")
+  assignmentMode   String  @default("both")
   ownerId          String
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
@@ -70,6 +79,8 @@ model Hotel {
   reviews    Review[]
   promotions Promotion[]
   tables     DiningTable[]
+  inventoryCategories InventoryCategory[]
+  inventoryItems      InventoryItem[]
 }
 
 model Promotion {
@@ -109,6 +120,7 @@ model MenuItem {
   cartItems CartItem[]
   likes     MenuLike[]
   orderItems OrderItem[]
+  ratings    MenuItemRating[]
 }
 
 model MenuLike {
@@ -142,10 +154,14 @@ model Order {
   riderId    String?
   status     String   @default("pending")
   type       String   @default("delivery")
+  /** web | app | qr | bot — which surface placed the order. */
+  source     String   @default("web")
   address    String   @default("")
   dropoffLat Float    @default(0)
   dropoffLng Float    @default(0)
   total      Float
+  /** Lux platform delivery surcharge (0 when hotel uses in-house riders only). */
+  deliveryFee Float   @default(0)
   paymentMethod String @default("cash")
   paymentStatus String @default("unpaid")
   paymentRef    String @default("")
@@ -162,11 +178,16 @@ model Order {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
+  assignedByHotel Boolean  @default(false)
+
   hotel    Hotel       @relation(fields: [hotelId], references: [id], onDelete: Restrict)
   customer User        @relation("CustomerOrders", fields: [customerId], references: [id], onDelete: Restrict)
   rider    User?       @relation("RiderOrders", fields: [riderId], references: [id], onDelete: SetNull)
   items    OrderItem[]
   events   OrderEvent[]
+  itemRatings  MenuItemRating[] @relation("OrderItemRatings")
+  riderRatings RiderRating[]    @relation("OrderRiderRatings")
+  callOrder    CallOrder?
 
   @@index([paymentRef])
   @@index([status, type, riderId])
@@ -283,4 +304,130 @@ model Notification {
   createdAt DateTime @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// ─── Inventory / Raw Materials ───────────────────────────────────────────────
+
+model InventoryCategory {
+  id        String   @id @default(cuid())
+  hotelId   String
+  name      String
+  nameAm    String   @default("")
+  nameOm    String   @default("")
+  createdAt DateTime @default(now())
+
+  hotel Hotel           @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+  items InventoryItem[]
+
+  @@unique([hotelId, name])
+}
+
+model InventoryItem {
+  id          String    @id @default(cuid())
+  hotelId     String
+  categoryId  String?
+  name        String
+  nameAm      String    @default("")
+  nameOm      String    @default("")
+  unit        String    @default("kg")
+  quantity    Float     @default(0)
+  minStock    Float     @default(0)
+  costPerUnit Float     @default(0)
+  lastRestocked DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  hotel    Hotel              @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+  category InventoryCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  logs     InventoryLog[]
+
+  @@unique([hotelId, name])
+}
+
+model InventoryLog {
+  id        String   @id @default(cuid())
+  itemId    String
+  change    Float
+  reason    String
+  note      String   @default("")
+  actorId   String   @default("")
+  createdAt DateTime @default(now())
+
+  item InventoryItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@index([itemId, createdAt])
+}
+
+// ─── Granular Ratings ────────────────────────────────────────────────────────
+
+model MenuItemRating {
+  id         String   @id @default(cuid())
+  menuItemId String
+  userId     String
+  orderId    String
+  rating     Int
+  comment    String   @default("")
+  createdAt  DateTime @default(now())
+
+  item  MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  user  User     @relation("ItemRatings", fields: [userId], references: [id], onDelete: Cascade)
+  order Order    @relation("OrderItemRatings", fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@unique([menuItemId, userId, orderId])
+}
+
+model RiderRating {
+  id        String   @id @default(cuid())
+  riderId   String
+  userId    String
+  orderId   String
+  rating    Int
+  comment   String   @default("")
+  createdAt DateTime @default(now())
+
+  rider User  @relation("RiderRatingsReceived", fields: [riderId], references: [id], onDelete: Cascade)
+  user  User  @relation("RiderRatingsGiven", fields: [userId], references: [id], onDelete: Cascade)
+  order Order @relation("OrderRiderRatings", fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@unique([riderId, userId, orderId])
+}
+
+// ─── Call Orders ─────────────────────────────────────────────────────────────
+
+model CallOrder {
+  id              String   @id @default(cuid())
+  callerPhone     String
+  callerName      String   @default("")
+  operatorId      String
+  orderId         String?  @unique
+  status          String   @default("draft")
+  notes           String   @default("")
+  deliveryAddress String   @default("")
+  deliveryLat     Float    @default(0)
+  deliveryLng     Float    @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  operator User   @relation("OperatorCalls", fields: [operatorId], references: [id])
+  order    Order? @relation(fields: [orderId], references: [id])
+}
+
+// ─── Telegram bot sessions ───────────────────────────────────────────────────
+
+model TelegramSession {
+  id        String   @id @default(cuid())
+  chatId    String   @unique
+  userId    String?
+  step      String   @default("need_phone")
+  name      String   @default("")
+  phone     String   @default("")
+  hotelId   String   @default("")
+  cartJson  String   @default("[]")
+  address   String   @default("")
+  orderType String   @default("delivery")
+  menuPage  Int      @default(0)
+  updatedAt DateTime @updatedAt
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
 }

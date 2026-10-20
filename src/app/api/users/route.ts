@@ -55,6 +55,9 @@ export async function POST(request: Request) {
       hotelId = actor.assignedHotelId;
       role = staffRole === "rider" ? "delivery" : "hotel_staff";
     }
+    if (session.role === "admin" && (role === "hotel_staff" || staffRole === "rider")) {
+      return jsonError("Restaurant staff are created by the restaurant owner", 403);
+    }
     if (role === "admin" && session.role !== "admin") {
       return jsonError("Only an admin can create another admin", 403);
     }

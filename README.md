@@ -33,6 +33,7 @@ Open [http://localhost:3000](http://localhost:3000). Use the language control in
 | `npm run db:push` | Apply `prisma/schema.prisma` to Postgres |
 | `npm run db:seed` | Insert demo hotels, menus, rooms, users, and orders |
 | `npm run db:studio` | Browse/edit database rows |
+| `npm run bot:telegram` | Local Telegram bot long-polling (needs `TELEGRAM_BOT_TOKEN`) |
 
 `.env` keys (see `.env.example`):
 
@@ -41,6 +42,8 @@ DATABASE_URL="postgresql://...pooler...:6543/postgres?pgbouncer=true"
 DIRECT_URL="postgresql://...db.PROJECT.supabase.co:5432/postgres?sslmode=require"
 AUTH_SECRET="replace-with-a-long-random-string"
 APP_URL="http://localhost:3000"
+TELEGRAM_BOT_TOKEN=
+TELEGRAM_WEBHOOK_SECRET=
 ```
 
 Copy `.env.example` to `.env` and paste the two Supabase URLs. `DATABASE_URL` is the **transaction pooler** (port **6543**). `DIRECT_URL` is the **direct** connection (port **5432**).
@@ -55,7 +58,6 @@ Copy `.env.example` to `.env` and paste the two Supabase URLs. `DATABASE_URL` is
 
 | Role | Email | Password |
 |---|---|---|
-| All roles (demo switcher) | `lux@lux.app` | `lux123` |
 | Admin | `admin@lux.app` | `admin123` |
 | Hotel owner (Teacher’s Lounge) | `dawit@hotel.et` | `owner123` |
 | Hotel owner (Sew Sabi) | `saba@hotel.et` | `owner123` |
@@ -68,7 +70,7 @@ Copy `.env.example` to `.env` and paste the two Supabase URLs. `DATABASE_URL` is
 | Customer | `kidus@lux.app` | `customer123` |
 | Delivery | `rider@lux.app` | `rider123` |
 
-Table QR: `/q/sewsabi-table-1`. Role switcher needs `ALLOW_ROLE_SWITCH=1` in `.env`.
+Table QR: `/q/sewsabi-table-1`.
 
 These are database rows, not hardcoded accounts. Seed also adds sample orders `#101`–`#104`, rooms, a booking, likes, and a cart line. To wipe the demo data on Postgres, drop the public schema in the Supabase SQL editor (`DROP SCHEMA public CASCADE; CREATE SCHEMA public;`) then run `npx prisma db push` and `npm run db:seed` again.
 
@@ -110,6 +112,10 @@ Hotel owners and staff cannot self-register. Admin creates the owner, then creat
 - Profile: name, phone, delivery address
 
 Phone: bottom navigation. PC: sidebar.
+
+### Customer mobile (Flutter)
+
+Native app in [`mobile/lux_customer`](mobile/lux_customer) — same API, JWT Bearer auth, Chapa checkout in the system browser. See that folder’s README for `flutter run` and `--dart-define=API_BASE=…`.
 
 ### Hotel (`/hotel`)
 
@@ -224,26 +230,43 @@ src/app/delivery/        Rider
 src/app/admin/           Platform admin
 src/components/          Shared UI
 src/lib/prisma.ts        Prisma client
-src/lib/auth.ts          JWT session
+src/lib/auth.ts          JWT session (cookie + Bearer for mobile)
 src/lib/store.tsx        Client session + fetch helper
 src/app/globals.css      Design tokens
+mobile/lux_customer/     Flutter customer app
 ```
 
 ---
 
 ## Deploy (Vercel + Supabase)
 
-1. Create a free [Supabase](https://supabase.com/dashboard) project and copy both Postgres URLs (pooler **6543** and direct **5432**).
-2. Put them in `.env` as `DATABASE_URL` and `DIRECT_URL`, then:
+Step-by-step guide: **[docs/DEPLOY.md](docs/DEPLOY.md)**.
 
-```bash
-npx prisma db push
-npm run db:seed
-```
+Short version:
 
-3. Push this repo to GitHub and import it in [Vercel](https://vercel.com/new). Set the same env vars, plus a strong `AUTH_SECRET` and `APP_URL` (your `https://….vercel.app` URL). Do **not** set `ALLOW_ROLE_SWITCH` in production unless you want the demo switcher.
+1. Create a [Supabase](https://supabase.com/dashboard) project and copy the **transaction pooler** (`6543`) and **session/direct** (`5432`) URLs into `.env` as `DATABASE_URL` and `DIRECT_URL`.
+2. `npx prisma db push` then optionally `npm run db:seed`.
+3. Import [github.com/mersh01/lux](https://github.com/mersh01/lux) in [Vercel](https://vercel.com/new). Set the same DB URLs, `AUTH_SECRET`, and `APP_URL` (`https://….vercel.app`).
+4. Add Chapa / Telegram secrets when you need payments or the bot. Webhook: `https://YOUR_DOMAIN/api/payments/webhook`.
 
-4. After the first deploy, set `CHAPA_SECRET_KEY` / `CHAPA_WEBHOOK_SECRET` if you need live Telebirr, CBE, or card checkout. The webhook URL is `https://YOUR_DOMAIN/api/payments/webhook`.
+The login error `Can't reach database server at localhost:5440` means local Postgres/Docker is down — point `.env` at Supabase (or start Docker) instead.
+
+---
+
+## Telegram ordering bot
+
+Customers can order in Telegram: share phone → pick restaurant → add dishes → delivery or pickup → cash order goes to the kitchen like a call-center ticket.
+
+1. Create a bot with [@BotFather](https://t.me/BotFather) and copy the token into `.env` as `TELEGRAM_BOT_TOKEN`.
+2. Set a random `TELEGRAM_WEBHOOK_SECRET` (used to verify webhooks and to authorize setup).
+3. Apply the session table: `npx prisma db push`
+4. **Local:** run `npm run dev` and in another terminal `npm run bot:telegram`, then open your bot in Telegram and send `/start`.
+5. **Production:** after deploy,
+   `GET https://YOUR_DOMAIN/api/bot/telegram?action=set&key=YOUR_WEBHOOK_SECRET&url=https://YOUR_DOMAIN`
+
+Commands in chat: `/start`, `/restaurants`, `/cart`, `/checkout`, `/pay`, `/status`, `/cancel`.
+
+Checkout uses **Chapa** (same as the web app): the bot asks for email if needed, creates a pending order, and sends a Pay with Chapa button. The kitchen only sees the ticket after payment succeeds. For local webhooks from Chapa, expose HTTPS (e.g. ngrok) as `APP_URL`; the browser return URL can still verify payment on localhost.
 
 ---
 
@@ -253,5 +276,4 @@ npm run db:seed
 - Rider wallet / payroll (earnings are an on-screen estimate)
 - SMS or email notifications
 - Continuous live GPS tracking of the rider
-
-Payments (cash + Chapa / Telebirr / CBE), maps, QR dine-in, staff jobs, and city scoping are already in the product. See [docs/SOFTWARE.md](docs/SOFTWARE.md).
+Payments (Chapa), maps, QR dine-in, staff jobs, Telegram ordering, Flutter customer app, and city scoping are already in the product. See [docs/SOFTWARE.md](docs/SOFTWARE.md).

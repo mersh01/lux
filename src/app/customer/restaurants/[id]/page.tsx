@@ -4,20 +4,24 @@ import { useEffect, useMemo, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { ShoppingCart } from "lucide-react";
 import Link from "next/link";
-import { MenuRow } from "@/components/customer/Cards";
-import { Chip, EmptyState, Rating } from "@/components/ui/Primitives";
+import { MenuRow, VenuePromoBand } from "@/components/customer/Cards";
+import { Chip, EmptyState } from "@/components/ui/Primitives";
 import { DistanceChip } from "@/components/maps/DistanceChip";
 import { MapModal } from "@/components/maps/MapModal";
 import { StayDatePicker } from "@/components/booking/StayDatePicker";
-import { RestaurantReviews } from "@/components/reviews/RestaurantReviews";
+import { HotelReviewBar } from "@/components/reviews/HotelReviewBar";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { api } from "@/lib/api";
+import { errorText } from "@/lib/errorText";
+import { venueOffersFood, venueOffersStay } from "@/lib/features";
 import { useApp, useQuery } from "@/lib/store";
 import { useToast } from "@/components/ui/Toast";
 import { isMsgKey, pickLocalized, type MsgKey } from "@/lib/i18n";
 import { firstOpenNight, blockedNights, roomIsBookable, stayIsOpen, todayStamp } from "@/lib/roomAvailability";
-import type { Booking, DiningTable, Hotel, MenuItem, PaymentMethod, Room } from "@/lib/types";
+import type { Booking, DiningTable, Hotel, MenuItem, PaymentMethod, Promotion, Room } from "@/lib/types";
+
+type PlatformFlags = { enableRestaurants?: boolean; enableHotels?: boolean };
 
 const CATEGORIES = ["All", "Beverages", "Fasting", "Regular"] as const;
 
@@ -35,9 +39,17 @@ export default function RestaurantPage() {
   const { data: menu, reload: reloadMenu } = useQuery<MenuItem[]>(
     `/api/menu?hotelId=${params.id}${coords ? `&lat=${coords.lat}&lng=${coords.lng}` : ""}`,
   );
-  const { data: rooms, reload: reloadRooms } = useQuery<Room[]>(`/api/rooms?hotelId=${params.id}`);
+  const { data: platform } = useQuery<PlatformFlags>("/api/settings");
+  const showStay = platform?.enableHotels !== false && (!hotel || venueOffersStay(hotel));
+  const showFood = platform?.enableRestaurants !== false && (!hotel || venueOffersFood(hotel));
+  const { data: rooms, reload: reloadRooms } = useQuery<Room[]>(
+    showStay ? `/api/rooms?hotelId=${params.id}` : null,
+  );
   const { data: seated } = useQuery<{ table: DiningTable } | null>(
     tableToken ? `/api/tables?token=${tableToken}` : null,
+  );
+  const { data: venuePromos } = useQuery<Promotion[]>(
+    tableToken ? `/api/promotions?hotelId=${params.id}` : null,
   );
 
   useEffect(() => {
@@ -49,23 +61,23 @@ export default function RestaurantPage() {
   }, [seated]);
   const [category, setCategory] = useState<(typeof CATEGORIES)[number]>("All");
   const [mapOpen, setMapOpen] = useState(false);
-  const requestedTab = search.get("tab");
-  const [tab, setTabState] = useState<"reviews" | "menu">(
-    requestedTab === "reviews" || requestedTab === "about" ? "reviews" : "menu",
-  );
-
-  function setTab(next: "reviews" | "menu") {
-    setTabState(next);
-    const nextSearch = new URLSearchParams(search.toString());
-    if (next === "menu") nextSearch.delete("tab");
-    else nextSearch.set("tab", next);
-    const query = nextSearch.toString();
-    router.replace(`/customer/restaurants/${params.id}${query ? `?${query}` : ""}`, { scroll: false });
-  }
   const items = useMemo(
     () => (menu ?? []).filter((item) => category === "All" || item.category === category),
     [category, menu],
   );
+
+  useEffect(() => {
+    if (search.get("rate") !== "1") return;
+    const nextSearch = new URLSearchParams(search.toString());
+    nextSearch.delete("rate");
+    nextSearch.delete("tab");
+    nextSearch.delete("comments");
+    const query = nextSearch.toString();
+    router.replace(`/customer/restaurants/${params.id}${query ? `?${query}` : ""}`, { scroll: false });
+    window.requestAnimationFrame(() => {
+      document.getElementById("write-review")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  }, [params.id, router, search]);
 
   async function add(item: MenuItem) {
     await api("/api/cart", { method: "POST", body: JSON.stringify({ menuItemId: item.id, quantity: 1 }) });
@@ -74,8 +86,16 @@ export default function RestaurantPage() {
   }
 
   async function like(item: MenuItem) {
-    await api(`/api/menu/${item.id}/like`, { method: "POST" });
-    await reloadMenu();
+    if (!item.liked && item.canLike === false) {
+      toast(t("item.needOrderToLike"));
+      return;
+    }
+    try {
+      await api(`/api/menu/${item.id}/like`, { method: "POST" });
+      await reloadMenu();
+    } catch (err) {
+      toast(errorText(err, t));
+    }
   }
 
   if (error) return <EmptyState title={t("city.blocked")} body={t("city.blockedBody")} />;
@@ -109,7 +129,6 @@ export default function RestaurantPage() {
           <p className="mt-2 text-sm font-semibold text-primary">{t("table.seated", { name: seated.table.label })}</p>
         ) : null}
         <div className="mt-2 flex flex-wrap items-center gap-3 text-sm text-muted">
-          <Rating value={hotel.rating} reviews={hotel.reviews} />
           <span>
             {t("packaging")}: {hotel.packaging}
           </span>
@@ -129,54 +148,14 @@ export default function RestaurantPage() {
             label: pickLocalized(locale, hotel.name, hotel.nameAm, hotel.nameOm),
           }}
         />
-        <div
-          role="tablist"
-          aria-label={pickLocalized(locale, hotel.name, hotel.nameAm, hotel.nameOm)}
-          className="sticky top-0 z-20 -mx-4 mt-5 grid grid-cols-2 gap-1 border-b border-line bg-bg/95 px-4 py-2 backdrop-blur lg:-mx-6 lg:px-6"
-          onKeyDown={(event) => {
-            const order = ["menu", "reviews"] as const;
-            const index = order.indexOf(tab);
-            if (event.key === "ArrowRight") {
-              event.preventDefault();
-              setTab(order[(index + 1) % order.length]);
-            }
-            if (event.key === "ArrowLeft") {
-              event.preventDefault();
-              setTab(order[(index - 1 + order.length) % order.length]);
-            }
-          }}
-        >
-          {([
-            ["menu", t("nav.menu")],
-            ["reviews", t("nav.reviews")],
-          ] as const).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              id={`rest-tab-${id}`}
-              aria-selected={tab === id}
-              aria-controls={`rest-panel-${id}`}
-              tabIndex={tab === id ? 0 : -1}
-              className={`h-10 rounded-md text-sm font-semibold transition-colors ${
-                tab === id ? "bg-header text-header-ink" : "text-muted hover:text-ink"
-              }`}
-              onClick={() => setTab(id)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
 
-        {tab === "reviews" ? (
-          <section id="rest-panel-reviews" role="tabpanel" aria-labelledby="rest-tab-reviews">
-            <RestaurantReviews hotel={hotel} onHotel={setHotel} openComments={search.get("comments") === "1"} />
-          </section>
-        ) : null}
+        <HotelReviewBar hotel={hotel} onHotel={setHotel} />
 
-        {tab === "menu" ? (
-          <section id="rest-panel-menu" role="tabpanel" aria-labelledby="rest-tab-menu">
-            <div className="no-scrollbar sticky top-14 z-10 -mx-4 mt-3 flex gap-2 overflow-x-auto border-b border-line bg-bg/95 px-4 py-3 backdrop-blur lg:-mx-6 lg:px-6">
+        {tableToken && venuePromos?.length ? <VenuePromoBand items={venuePromos} /> : null}
+
+        {showFood ? (
+          <>
+            <div className="no-scrollbar sticky top-0 z-10 -mx-4 mt-5 flex gap-2 overflow-x-auto border-b border-line bg-bg/95 px-4 py-3 backdrop-blur lg:-mx-6 lg:px-6">
               {CATEGORIES.map((entry) => (
                 <Chip key={entry} active={category === entry} onClick={() => setCategory(entry)}>
                   {entry === "All"
@@ -205,19 +184,19 @@ export default function RestaurantPage() {
                 ))
               )}
             </div>
-            {(hotel.roomCount ?? 0) > 0 || (rooms ?? []).length > 0 ? (
-              <>
-                <h2 className="mt-8 mb-3 text-lg font-bold">{t("book.room")}</h2>
-                <BookRoomForm
-                  rooms={(rooms ?? []).filter((room) => roomIsBookable(room))}
-                  onBooked={() => {
-                    void reloadRooms();
-                    router.push("/customer/bookings");
-                  }}
-                />
-              </>
-            ) : null}
-          </section>
+          </>
+        ) : null}
+        {showStay && ((hotel.roomCount ?? 0) > 0 || (rooms ?? []).length > 0) ? (
+          <>
+            <h2 className="mt-8 mb-3 text-lg font-bold">{t("book.room")}</h2>
+            <BookRoomForm
+              rooms={(rooms ?? []).filter((room) => roomIsBookable(room))}
+              onBooked={() => {
+                void reloadRooms();
+                router.push("/customer/bookings");
+              }}
+            />
+          </>
         ) : null}
       </div>
       {cartCount > 0 ? (

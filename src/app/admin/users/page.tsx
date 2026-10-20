@@ -1,32 +1,95 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { AppHeader } from "@/components/layout/AppShell";
 import { Button } from "@/components/ui/Button";
-import { Card, EmptyState } from "@/components/ui/Primitives";
+import { DataPagination, DataTable, DataTableToolbar, type DataColumn, type DataFilter } from "@/components/ui/DataTable";
 import { Field, SelectField } from "@/components/ui/Fields";
+import { Modal } from "@/components/ui/Modal";
 import { api } from "@/lib/api";
 import { errorText } from "@/lib/errorText";
+import type { MsgKey } from "@/lib/i18n";
 import { useApp, useQuery } from "@/lib/store";
 import type { Hotel, Role, User } from "@/lib/types";
+import { useDataTable } from "@/lib/useDataTable";
+
+/** Platform accounts only — restaurant staff are created by hotel owners. */
+const ADMIN_CREATE_ROLES: Role[] = ["admin", "hotel_owner", "delivery", "operator", "customer"];
+const FILTER_ROLES: Role[] = ["admin", "hotel_owner", "hotel_staff", "delivery", "customer", "operator"];
 
 export default function AdminUsersPage() {
-  const { logout, t } = useApp();
-  const router = useRouter();
+  const { t } = useApp();
   const { data: users, reload } = useQuery<User[]>("/api/users");
   const { data: hotels } = useQuery<Hotel[]>("/api/hotels");
   const [error, setError] = useState<string | null>(null);
+  const [showAdd, setShowAdd] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [rowError, setRowError] = useState<string | null>(null);
+
+  const hotelName = useMemo(() => {
+    const map = new Map((hotels ?? []).map((hotel) => [hotel.id, hotel.name]));
+    return (id?: string) => (id ? map.get(id) || "—" : "—");
+  }, [hotels]);
+
+  const filters: DataFilter[] = [
+    {
+      id: "role",
+      label: t("list.role"),
+      options: FILTER_ROLES.map((role) => ({ value: role, label: t(`role.${role}` as MsgKey) })),
+    },
+  ];
+
+  const table = useDataTable<User>({
+    rows: users ?? [],
+    defaultSort: { id: "name", dir: "asc" },
+    searchFn: (person, q) =>
+      [person.name, person.email, person.phone, person.role, hotelName(person.hotelId)].join(" ").toLowerCase().includes(q),
+    filterFn: (person, active) => !active.role || person.role === active.role,
+    getSortValue: (person, id) => {
+      if (id === "name") return person.name;
+      if (id === "email") return person.email;
+      if (id === "role") return person.role;
+      if (id === "hotel") return hotelName(person.hotelId);
+      return "";
+    },
+  });
+
+  const columns: DataColumn<User>[] = [
+    { id: "name", header: t("auth.fullName"), sortable: true, cell: (person) => <span className="font-semibold">{person.name}</span> },
+    { id: "email", header: t("profile.email"), sortable: true, cell: (person) => person.email },
+    { id: "phone", header: t("profile.phone"), cell: (person) => person.phone || "—" },
+    {
+      id: "role",
+      header: t("list.role"),
+      sortable: true,
+      cell: (person) => <span className="capitalize text-primary">{person.role.replaceAll("_", " ")}</span>,
+    },
+    { id: "hotel", header: t("list.hotel"), sortable: true, cell: (person) => hotelName(person.hotelId) },
+  ];
 
   return (
     <>
       <div className="-mx-4 -mt-4 mb-4 lg:-mx-6">
-        <AppHeader title="Users & roles" />
+        <AppHeader title={t("nav.users")} />
       </div>
-      <Card className="mb-6">
-        <h2 className="font-bold">Create account</h2>
+
+      <DataTableToolbar
+        query={table.query}
+        onQuery={table.setSearch}
+        filters={filters}
+        filterValues={table.filters}
+        onFilter={table.setFilter}
+        addLabel={t("list.addUser")}
+        addOpen={showAdd}
+        onAddToggle={() => {
+          setError(null);
+          setShowAdd((value) => !value);
+        }}
+      />
+
+      <Modal open={showAdd} title={t("list.addUser")} wide onClose={() => setShowAdd(false)}>
         <form
-          className="mt-3 grid gap-3 md:grid-cols-2"
+          className="grid gap-3 md:grid-cols-2"
           onSubmit={async (event) => {
             event.preventDefault();
             const formEl = event.currentTarget;
@@ -45,25 +108,26 @@ export default function AdminUsersPage() {
                 }),
               });
               formEl.reset();
+              setShowAdd(false);
               await reload();
             } catch (err) {
               setError(errorText(err, t));
             }
           }}
         >
-          <Field name="name" label="Name" required />
-          <Field name="email" type="email" label="Email" required />
-          <Field name="phone" label="Phone" />
-          <Field name="password" type="password" label="Password" minLength={8} required />
-          <SelectField name="role" label="Role" required>
-            <option value="hotel_owner">Hotel owner</option>
-            <option value="hotel_staff">Hotel staff</option>
-            <option value="delivery">Delivery worker</option>
-            <option value="customer">Customer</option>
-            <option value="admin">Admin</option>
+          <Field name="name" label={t("auth.fullName")} required />
+          <Field name="email" type="email" label={t("profile.email")} required />
+          <Field name="phone" label={t("profile.phone")} />
+          <Field name="password" type="password" label={t("auth.password")} minLength={8} required />
+          <SelectField name="role" label={t("list.role")} required>
+            {ADMIN_CREATE_ROLES.map((role) => (
+              <option key={role} value={role}>
+                {t(`role.${role}` as MsgKey)}
+              </option>
+            ))}
           </SelectField>
-          <SelectField name="hotelId" label="Assign hotel (optional)">
-            <option value="">None</option>
+          <SelectField name="hotelId" label={t("list.hotel")}>
+            <option value="">—</option>
             {(hotels ?? []).map((hotel) => (
               <option key={hotel.id} value={hotel.id}>
                 {hotel.name}
@@ -71,117 +135,122 @@ export default function AdminUsersPage() {
             ))}
           </SelectField>
           {error ? <p className="text-sm text-badge md:col-span-2">{error}</p> : null}
-          <Button className="md:col-span-2">Create user</Button>
+          <Button className="md:col-span-2">{t("list.addUser")}</Button>
         </form>
-      </Card>
-      {!users?.length ? (
-        <EmptyState title="No users" body="User rows are created from this form or self-registration." />
-      ) : (
-        <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
-          {users.map((person) => (
-            <AdminUserCard key={person.id} person={person} hotels={hotels ?? []} onChanged={reload} />
-          ))}
-        </div>
-      )}
-      <Button
-        className="mt-6"
-        variant="secondary"
-        onClick={async () => {
-          await logout();
-          router.push("/");
-        }}
-      >
-        Sign out
-      </Button>
+      </Modal>
+
+      {rowError ? <p className="mb-3 text-sm text-badge">{rowError}</p> : null}
+
+      <DataTable
+        columns={columns}
+        rows={table.pageRows}
+        rowKey={(person) => person.id}
+        sort={table.sort}
+        onSort={table.toggleSort}
+        emptyTitle={t("nav.users")}
+        emptyBody={t("list.emptyBody")}
+        expandedId={editingId}
+        actions={(person) => (
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                setRowError(null);
+                setEditingId((current) => (current === person.id ? null : person.id));
+              }}
+            >
+              {editingId === person.id ? t("hotel.closeForm") : t("hotel.edit")}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="danger"
+              onClick={async () => {
+                setRowError(null);
+                try {
+                  await api(`/api/users/${person.id}`, { method: "DELETE" });
+                  if (editingId === person.id) setEditingId(null);
+                  await reload();
+                } catch (err) {
+                  setRowError(errorText(err, t));
+                }
+              }}
+            >
+              {t("hotel.delete")}
+            </Button>
+          </div>
+        )}
+        expandedRow={(person) => (
+          <form
+            className="grid max-w-3xl gap-3 md:grid-cols-2"
+            onSubmit={async (event) => {
+              event.preventDefault();
+              const form = new FormData(event.currentTarget);
+              setRowError(null);
+              try {
+                const password = String(form.get("password") || "");
+                await api(`/api/users/${person.id}`, {
+                  method: "PATCH",
+                  body: JSON.stringify({
+                    name: String(form.get("name")),
+                    phone: String(form.get("phone")),
+                    role: String(form.get("role")),
+                    hotelId: String(form.get("hotelId") || "") || null,
+                    ...(password ? { password } : {}),
+                  }),
+                });
+                setEditingId(null);
+                await reload();
+              } catch (err) {
+                setRowError(errorText(err, t));
+              }
+            }}
+          >
+            <Field name="name" label={t("auth.fullName")} defaultValue={person.name} required />
+            <Field name="phone" label={t("profile.phone")} defaultValue={person.phone} />
+            <SelectField name="role" label={t("list.role")} defaultValue={person.role}>
+              {(person.role === "hotel_staff" ? FILTER_ROLES : ADMIN_CREATE_ROLES).map((role) => (
+                <option key={role} value={role}>
+                  {t(`role.${role}` as MsgKey)}
+                </option>
+              ))}
+            </SelectField>
+            <SelectField name="hotelId" label={t("list.hotel")} defaultValue={person.hotelId ?? ""}>
+              <option value="">—</option>
+              {(hotels ?? []).map((hotel) => (
+                <option key={hotel.id} value={hotel.id}>
+                  {hotel.name}
+                </option>
+              ))}
+            </SelectField>
+            <div className="md:col-span-2">
+              <Field
+                name="password"
+                type="password"
+                label={t("users.resetPassword")}
+                minLength={8}
+                placeholder={t("users.resetPasswordHint")}
+                autoComplete="new-password"
+              />
+            </div>
+            <Button className="md:col-span-2">{t("hotel.saveChanges")}</Button>
+          </form>
+        )}
+        footer={
+          <DataPagination
+            page={table.page}
+            pageCount={table.pageCount}
+            total={table.total}
+            start={table.start}
+            end={table.end}
+            onPage={table.setPage}
+            pageSize={table.pageSize}
+            onPageSize={table.setPageSize}
+          />
+        }
+      />
     </>
-  );
-}
-
-function AdminUserCard({
-  person,
-  hotels,
-  onChanged,
-}: {
-  person: User;
-  hotels: Hotel[];
-  onChanged: () => Promise<unknown>;
-}) {
-  const { t } = useApp();
-  const [editing, setEditing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  return (
-    <Card>
-      <p className="font-bold">{person.name}</p>
-      <p className="text-sm capitalize text-primary">{person.role.replaceAll("_", " ")}</p>
-      <p className="mt-2 text-sm">{person.email}</p>
-      <p className="text-sm text-muted">{person.phone}</p>
-      <div className="mt-3 flex flex-wrap gap-2">
-        <Button type="button" size="sm" variant="secondary" onClick={() => setEditing((value) => !value)}>
-          {editing ? t("hotel.closeForm") : t("hotel.edit")}
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="danger"
-          onClick={async () => {
-            setError(null);
-            try {
-              await api(`/api/users/${person.id}`, { method: "DELETE" });
-              await onChanged();
-            } catch (err) {
-              setError(errorText(err, t));
-            }
-          }}
-        >
-          {t("hotel.delete")}
-        </Button>
-      </div>
-      {error ? <p className="mt-2 text-sm text-badge">{error}</p> : null}
-      {editing ? (
-        <form
-          className="mt-3 grid gap-3"
-          onSubmit={async (event) => {
-            event.preventDefault();
-            const form = new FormData(event.currentTarget);
-            setError(null);
-            try {
-              await api(`/api/users/${person.id}`, {
-                method: "PATCH",
-                body: JSON.stringify({
-                  name: String(form.get("name")),
-                  phone: String(form.get("phone")),
-                  role: String(form.get("role")),
-                  hotelId: String(form.get("hotelId") || "") || null,
-                }),
-              });
-              setEditing(false);
-              await onChanged();
-            } catch (err) {
-              setError(errorText(err, t));
-            }
-          }}
-        >
-          <Field name="name" label="Name" defaultValue={person.name} required />
-          <Field name="phone" label="Phone" defaultValue={person.phone} />
-          <SelectField name="role" label="Role" defaultValue={person.role}>
-            <option value="hotel_owner">Hotel owner</option>
-            <option value="hotel_staff">Hotel staff</option>
-            <option value="delivery">Delivery worker</option>
-            <option value="customer">Customer</option>
-            <option value="admin">Admin</option>
-          </SelectField>
-          <SelectField name="hotelId" label="Hotel" defaultValue={person.hotelId ?? ""}>
-            <option value="">None</option>
-            {hotels.map((hotel) => (
-              <option key={hotel.id} value={hotel.id}>
-                {hotel.name}
-              </option>
-            ))}
-          </SelectField>
-          <Button>{t("hotel.saveChanges")}</Button>
-        </form>
-      ) : null}
-    </Card>
   );
 }

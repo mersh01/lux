@@ -66,14 +66,14 @@ type AppContextValue = {
   applyLiveLocation: (point: LatLng, label?: string) => Promise<LatLng>;
   refresh: () => Promise<void>;
   login: (email: string, password: string) => Promise<User>;
-  switchRole: (role: Role) => Promise<User>;
+  startGuest: (tableToken?: string) => Promise<User>;
   register: (input: {
     name: string;
     email: string;
     password: string;
     phone?: string;
     role?: "customer" | "delivery";
-  }) => Promise<User>;
+  }) => Promise<User | { passwordSentViaTelegram: true }>;
   setupAdmin: (input: { name: string; email: string; password: string }) => Promise<User>;
   logout: () => Promise<void>;
   toggleDark: () => void;
@@ -213,11 +213,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [applyMe],
   );
 
-  const switchRole = useCallback(
-    async (role: Role) => {
-      const data = await api<MeResponse & { user: User }>("/api/auth/role", {
+  const startGuest = useCallback(
+    async (tableToken?: string) => {
+      const data = await api<MeResponse & { user: User }>("/api/auth/guest", {
         method: "POST",
-        body: JSON.stringify({ role }),
+        body: JSON.stringify({ tableToken: tableToken || undefined }),
       });
       applyMe({ ...data, needsSetup: false });
       return data.user;
@@ -233,12 +233,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
       phone?: string;
       role?: "customer" | "delivery";
     }) => {
-      const data = await api<MeResponse & { user: User }>("/api/auth/register", {
+      const data = await api<
+        (MeResponse & { user: User }) | { passwordSentViaTelegram: true; message?: string }
+      >("/api/auth/register", {
         method: "POST",
         body: JSON.stringify(input),
       });
-      applyMe({ ...data, needsSetup: false });
-      return data.user;
+      if ("passwordSentViaTelegram" in data && data.passwordSentViaTelegram) {
+        return { passwordSentViaTelegram: true as const };
+      }
+      const me = data as MeResponse & { user: User };
+      applyMe({ ...me, needsSetup: false });
+      return me.user;
     },
     [applyMe],
   );
@@ -286,7 +292,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       applyLiveLocation,
       refresh,
       login,
-      switchRole,
+      startGuest,
       register,
       setupAdmin,
       logout,
@@ -318,7 +324,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       applyLiveLocation,
       refresh,
       login,
-      switchRole,
+      startGuest,
       register,
       setupAdmin,
       logout,

@@ -53,9 +53,9 @@ export function canClaimOrder(order: {
 }
 
 export function chapaPaymentOptions(method: PaymentMethod) {
+  // Chapa checkout hosts Telebirr, CBE Birr, and cards — do not restrict when using chapa.
   if (method === "telebirr") return "telebirr";
   if (method === "cbe") return "cbe";
-  if (method === "chapa") return "card";
   return undefined;
 }
 
@@ -72,12 +72,13 @@ export async function initializeChapa(input: {
   amount: number;
   email: string;
   firstName: string;
+  phone?: string;
   txRef: string;
   returnUrl: string;
   callbackUrl: string;
   paymentOptions?: string;
 }) {
-  const key = process.env.CHAPA_SECRET_KEY;
+  const key = process.env.CHAPA_SECRET_KEY?.trim();
   if (!key) throw Object.assign(new Error("payment.unavailable"), { status: 400 });
   const response = await fetch("https://api.chapa.co/v1/transaction/initialize", {
     method: "POST",
@@ -87,6 +88,7 @@ export async function initializeChapa(input: {
       currency: "ETB",
       email: input.email,
       first_name: input.firstName,
+      ...(input.phone ? { phone_number: input.phone } : {}),
       tx_ref: input.txRef,
       callback_url: input.callbackUrl,
       return_url: input.returnUrl,
@@ -94,25 +96,51 @@ export async function initializeChapa(input: {
       customization: { title: "Lux", description: "Order payment" },
     }),
   });
-  const json = (await response.json()) as { status?: string; data?: { checkout_url?: string } };
+  const json = (await response.json().catch(() => ({}))) as {
+    status?: string;
+    message?: string | string[];
+    data?: { checkout_url?: string };
+  };
   if (!response.ok || json.status !== "success" || !json.data?.checkout_url) {
-    throw Object.assign(new Error("payment.unavailable"), { status: 502 });
+    const detail = Array.isArray(json.message) ? json.message.join(", ") : json.message;
+    console.error("Chapa initialize failed", response.status, json);
+    throw Object.assign(new Error(detail || "payment.chapaFailed"), { status: 502 });
   }
   return json.data.checkout_url;
 }
 
 export async function verifyChapa(txRef: string) {
-  const key = process.env.CHAPA_SECRET_KEY;
-  if (!key) return { ok: false as const };
+  const key = process.env.CHAPA_SECRET_KEY?.trim();
+  if (!key) return { ok: false as const, failed: false as const, status: "unconfigured" };
   const response = await fetch(`https://api.chapa.co/v1/transaction/verify/${encodeURIComponent(txRef)}`, {
     headers: { Authorization: `Bearer ${key}` },
   });
-  const json = (await response.json()) as { status?: string; data?: { status?: string } };
-  const status = (json.data?.status || "").toLowerCase();
-  return {
-    ok: json.status === "success" && (status === "success" || status === "successful"),
-    failed: status === "failed" || status === "cancelled" || status === "expired",
+  const json = (await response.json().catch(() => ({}))) as {
+    status?: string;
+    message?: string;
+    data?: { status?: string; tx_ref?: string };
   };
+  const status = String(json.data?.status || "").toLowerCase().trim();
+  const ok =
+    json.status === "success" &&
+    (status === "success" || status === "successful" || status === "paid" || status === "completed");
+  const failed =
+    status.includes("fail") ||
+    status.includes("cancel") ||
+    status === "expired" ||
+    status === "timeout";
+  return { ok, failed: ok ? false : failed, status: status || json.message || "unknown" };
+}
+
+/** Poll Chapa a few times — test/live settlement can lag right after redirect. */
+export async function verifyChapaWithRetry(txRef: string, attempts = 4, delayMs = 1200) {
+  let last = await verifyChapa(txRef);
+  for (let i = 1; i < attempts; i++) {
+    if (last.ok || last.failed) return last;
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+    last = await verifyChapa(txRef);
+  }
+  return last;
 }
 
 export function appOrigin(request: Request) {

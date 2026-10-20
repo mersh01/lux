@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { MapPin } from "lucide-react";
+import "leaflet/dist/leaflet.css";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Fields";
 import { fetchPlaceLabel, hasCoords, type LatLng } from "@/lib/geo";
@@ -9,6 +10,14 @@ import { GINNIR } from "@/lib/ginnir";
 import { useApp } from "@/lib/store";
 
 export type PlacePin = LatLng & { address: string };
+
+function clearLeaflet(el: HTMLElement) {
+  const node = el as HTMLElement & { _leaflet_id?: number };
+  if (node._leaflet_id) {
+    node._leaflet_id = undefined;
+    el.innerHTML = "";
+  }
+}
 
 export function LocationPicker({
   value,
@@ -24,6 +33,7 @@ export function LocationPicker({
   startZoom?: number;
 }) {
   const { t } = useApp();
+  const shellEl = useRef<HTMLDivElement>(null);
   const mapEl = useRef<HTMLDivElement>(null);
   const mapRef = useRef<import("leaflet").Map | null>(null);
   const markerRef = useRef<import("leaflet").CircleMarker | null>(null);
@@ -34,41 +44,72 @@ export function LocationPicker({
   const pinned = hasCoords(value);
 
   useEffect(() => {
-    if (!mapEl.current) return;
+    const host = mapEl.current;
+    if (!host) return;
     let cancelled = false;
+    let resizeObs: ResizeObserver | null = null;
+    const timers: number[] = [];
+
+    function refresh() {
+      const map = mapRef.current;
+      if (!map) return;
+      map.invalidateSize({ animate: false });
+    }
 
     async function setup() {
-      const L = (await import("leaflet")).default;
-      await import("leaflet/dist/leaflet.css");
-      if (cancelled || !mapEl.current || mapRef.current) return;
-      const origin = hasCoords(valueRef.current)
-        ? { lat: valueRef.current.lat!, lng: valueRef.current.lng! }
-        : start;
-      const map = L.map(mapEl.current, { zoomControl: true }).setView([origin.lat, origin.lng], startZoom);
-      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        attribution: "&copy; OpenStreetMap",
-      }).addTo(map);
-      mapRef.current = map;
-      if (hasCoords(valueRef.current)) {
-        markerRef.current = L.circleMarker([valueRef.current.lat!, valueRef.current.lng!], {
-          radius: 10,
-          color: "#1c1917",
-          fillColor: "#b8860b",
-          fillOpacity: 1,
+      try {
+        const L = (await import("leaflet")).default;
+        if (cancelled || !mapEl.current) return;
+        clearLeaflet(mapEl.current);
+        const origin = hasCoords(valueRef.current)
+          ? { lat: valueRef.current.lat!, lng: valueRef.current.lng! }
+          : start;
+        const map = L.map(mapEl.current, {
+          zoomControl: true,
+          attributionControl: true,
+        }).setView([origin.lat, origin.lng], startZoom);
+        L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+          attribution: "&copy; OpenStreetMap",
+          maxZoom: 19,
         }).addTo(map);
+        mapRef.current = map;
+        if (hasCoords(valueRef.current)) {
+          markerRef.current = L.circleMarker([valueRef.current.lat!, valueRef.current.lng!], {
+            radius: 10,
+            color: "#1c1917",
+            fillColor: "#b8860b",
+            fillOpacity: 1,
+          }).addTo(map);
+        }
+        map.on("click", (event) => {
+          void applyPoint({ lat: event.latlng.lat, lng: event.latlng.lng });
+        });
+        timers.push(
+          window.setTimeout(refresh, 0),
+          window.setTimeout(refresh, 100),
+          window.setTimeout(refresh, 400),
+        );
+        requestAnimationFrame(refresh);
+        window.addEventListener("resize", refresh);
+        if (shellEl.current && typeof ResizeObserver !== "undefined") {
+          resizeObs = new ResizeObserver(() => refresh());
+          resizeObs.observe(shellEl.current);
+        }
+      } catch {
+        /* keep empty shell; picker still allows address + geolocation */
       }
-      map.on("click", (event) => {
-        void applyPoint({ lat: event.latlng.lat, lng: event.latlng.lng });
-      });
-      window.setTimeout(() => map.invalidateSize(), 80);
     }
 
     void setup();
     return () => {
       cancelled = true;
+      for (const id of timers) window.clearTimeout(id);
+      window.removeEventListener("resize", refresh);
+      resizeObs?.disconnect();
       mapRef.current?.remove();
       mapRef.current = null;
       markerRef.current = null;
+      if (mapEl.current) clearLeaflet(mapEl.current);
     };
   }, []);
 
@@ -86,6 +127,7 @@ export function LocationPicker({
         }).addTo(map);
       }
       map.setView([value.lat!, value.lng!], Math.max(map.getZoom(), 14));
+      map.invalidateSize({ animate: false });
     });
   }, [value.lat, value.lng]);
 
@@ -103,6 +145,7 @@ export function LocationPicker({
         }).addTo(map);
       }
       map.setView([point.lat, point.lng], Math.max(map.getZoom(), 15));
+      map.invalidateSize({ animate: false });
     }
     const label = address ?? (await fetchPlaceLabel(point)) ?? valueRef.current.address ?? GINNIR.address;
     onChangeRef.current({ lat: point.lat, lng: point.lng, address: label });
@@ -120,7 +163,7 @@ export function LocationPicker({
   }
 
   return (
-    <div className="md:col-span-2 space-y-2">
+    <div className="min-w-0 max-w-full space-y-2 md:col-span-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm font-medium">{t("map.pickLocation")}</p>
         <Button type="button" size="sm" variant="secondary" icon={MapPin} onClick={() => void useCurrent()}>
@@ -128,7 +171,12 @@ export function LocationPicker({
         </Button>
       </div>
       <p className="text-sm text-muted">{pinned ? t("map.selected") : t("map.tapMap")}</p>
-      <div ref={mapEl} className="h-64 w-full overflow-hidden rounded-md border border-line" />
+      <div
+        ref={shellEl}
+        className="relative z-0 h-52 w-full min-w-0 max-w-full overflow-hidden rounded-md border border-line bg-surface-muted sm:h-60 md:h-64"
+      >
+        <div ref={mapEl} className="h-full w-full" />
+      </div>
       <Field
         label={t("checkout.address")}
         value={value.address ?? ""}

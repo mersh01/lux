@@ -9,6 +9,8 @@ export const HOTEL_MODULES = [
   "rooms",
   "tables",
   "staff",
+  "waiter",
+  "inventory",
 ] as const;
 
 export type HotelModule = (typeof HOTEL_MODULES)[number];
@@ -35,6 +37,8 @@ export function emptyPerms(): StaffPerms {
     rooms: [],
     tables: [],
     staff: [],
+    waiter: [],
+    inventory: [],
   };
 }
 
@@ -47,6 +51,8 @@ export function allPerms(): StaffPerms {
     rooms: [...PERM_ACTIONS],
     tables: [...PERM_ACTIONS],
     staff: [...PERM_ACTIONS],
+    waiter: [...PERM_ACTIONS],
+    inventory: [...PERM_ACTIONS],
   };
 }
 
@@ -67,6 +73,7 @@ export function defaultsForJob(job: StaffRole): StaffPerms {
     grant(next, "dashboard", []);
     grant(next, "orders", ["update"]);
     grant(next, "tables", []);
+    grant(next, "waiter", ["read", "update"]);
     return next;
   }
   if (job === "cashier") {
@@ -76,26 +83,33 @@ export function defaultsForJob(job: StaffRole): StaffPerms {
     return next;
   }
   if (job === "rider") return next;
+  // general / unknown — basic desk access so staff are not locked out
   grant(next, "dashboard", []);
   grant(next, "orders", ["update"]);
   grant(next, "kitchen", ["update"]);
-  grant(next, "menu", ["create", "update", "delete"]);
-  grant(next, "rooms", ["create", "update", "delete"]);
+  grant(next, "menu", []);
+  grant(next, "rooms", []);
+  grant(next, "tables", []);
+  grant(next, "inventory", []);
   return next;
 }
 
 export function parsePerms(raw?: string | StaffPerms | null, staffRole?: string | null): StaffPerms {
+  const job = normalizeStaffRole(staffRole);
+  const fallback = () => defaultsForJob(job);
+  let parsed: StaffPerms | null = null;
   if (raw && typeof raw === "object") {
-    return normalizePerms(raw);
-  }
-  if (typeof raw === "string" && raw.trim()) {
+    parsed = normalizePerms(raw);
+  } else if (typeof raw === "string" && raw.trim()) {
     try {
-      return normalizePerms(JSON.parse(raw) as StaffPerms);
+      parsed = normalizePerms(JSON.parse(raw) as StaffPerms);
     } catch {
-      /* fall through to job defaults */
+      return fallback();
     }
   }
-  return defaultsForJob(normalizeStaffRole(staffRole));
+  if (!parsed) return fallback();
+  const hasAny = HOTEL_MODULES.some((module) => parsed![module].length > 0);
+  return hasAny ? parsed : fallback();
 }
 
 export function normalizePerms(value: Partial<StaffPerms> | null | undefined): StaffPerms {
@@ -134,12 +148,15 @@ export function assertPerm(actor: AccessActor, module: HotelModule, action: Perm
 export function hrefToModule(href: string): HotelModule | null {
   const [path, query] = href.split("?");
   if (query?.includes("view=kitchen") || path === "/hotel/kitchen") return "kitchen";
-  if (path === "/hotel") return "dashboard";
+  if (path === "/hotel/profile") return null;
+  if (path === "/hotel" || path === "/hotel/reviews") return "dashboard";
   if (path === "/hotel/orders") return "orders";
   if (path === "/hotel/menu") return "menu";
   if (path === "/hotel/rooms") return "rooms";
   if (path === "/hotel/tables") return "tables";
   if (path === "/hotel/staff") return "staff";
+  if (path === "/hotel/waiter") return "waiter";
+  if (path === "/hotel/inventory") return "inventory";
   return null;
 }
 

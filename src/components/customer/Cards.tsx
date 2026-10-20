@@ -8,6 +8,7 @@ import { HeartButton } from "@/components/ui/HeartButton";
 import { DistanceChip } from "@/components/maps/DistanceChip";
 import { MapModal } from "@/components/maps/MapModal";
 import { formatMoney } from "@/lib/format";
+import { venueOffersFood, venueOffersStay } from "@/lib/features";
 import { pickLocalized } from "@/lib/i18n";
 import { hasCoords } from "@/lib/geo";
 import { useApp } from "@/lib/store";
@@ -44,7 +45,13 @@ export function DishCard({
       </Link>
       {onLike ? (
         <div className="absolute right-2 top-2 rounded-full bg-surface/90 p-1 shadow-card">
-          <HeartButton liked={item.liked} count={likes} onClick={onLike} />
+          <HeartButton
+            liked={item.liked}
+            count={likes}
+            onClick={onLike}
+            disabled={!item.liked && item.canLike === false}
+            label={!item.liked && item.canLike === false ? t("item.needOrderToLike") : undefined}
+          />
         </div>
       ) : null}
       {onAdd ? (
@@ -72,8 +79,8 @@ export function RestaurantCard({
   const { locale, t } = useApp();
   const [mapOpen, setMapOpen] = useState(false);
   const name = pickLocalized(locale, hotel.name, hotel.nameAm, hotel.nameOm);
-  const stay = hotel.kind === "hotel" || hotel.kind === "both";
-  const food = hotel.kind !== "hotel";
+  const stay = venueOffersStay(hotel);
+  const food = venueOffersFood(hotel);
 
   return (
     <>
@@ -128,12 +135,14 @@ export function MenuRow({
   onAdd,
   onLike,
   href,
+  heartLabel,
 }: {
   item: MenuItem;
   likes: number;
   onAdd: () => void;
   onLike: () => void;
   href?: string;
+  heartLabel?: string;
 }) {
   const { locale, t } = useApp();
   const title = pickLocalized(locale, item.name, item.nameAm, item.nameOm);
@@ -151,7 +160,13 @@ export function MenuRow({
           <p className="mt-1 text-sm font-semibold">{formatMoney(item.price)}</p>
         </div>
       </Link>
-      <HeartButton liked={item.liked} count={likes} onClick={onLike} />
+      <HeartButton
+        liked={item.liked}
+        count={likes}
+        onClick={onLike}
+        disabled={!item.liked && item.canLike === false}
+        label={heartLabel ?? (!item.liked && item.canLike === false ? t("item.needOrderToLike") : undefined)}
+      />
       <button
         type="button"
         onClick={onAdd}
@@ -225,7 +240,13 @@ export function SearchHits({
                       <p className="mt-0.5 text-sm font-semibold">{formatMoney(item.price)}</p>
                     </div>
                   </Link>
-                  <HeartButton liked={item.liked} count={item.likes} onClick={() => onLike(item)} />
+                  <HeartButton
+                    liked={item.liked}
+                    count={item.likes}
+                    onClick={() => onLike(item)}
+                    disabled={!item.liked && item.canLike === false}
+                    label={!item.liked && item.canLike === false ? t("item.needOrderToLike") : undefined}
+                  />
                 </div>
               </li>
             );
@@ -283,5 +304,37 @@ export function PromoStrip({ items }: { items: Promotion[] }) {
         );
       })}
     </div>
+  );
+}
+
+/** Compact promo band for QR / in-venue menu — sits between restaurant header and categories. */
+export function VenuePromoBand({ items }: { items: Promotion[] }) {
+  const { locale, t } = useApp();
+  if (!items.length) return null;
+  return (
+    <section className="mt-4" aria-label={t("home.promos")}>
+      <div className="no-scrollbar flex snap-x snap-mandatory gap-2.5 overflow-x-auto pb-0.5">
+        {items.map((promo) => {
+          const title = pickLocalized(locale, promo.title, promo.titleAm, promo.titleOm);
+          const body = pickLocalized(locale, promo.body, promo.bodyAm, promo.bodyOm);
+          return (
+            <article
+              key={promo.id}
+              className="relative flex h-24 w-[min(78vw,280px)] shrink-0 snap-start overflow-hidden rounded-md border border-line bg-surface shadow-card"
+            >
+              {promo.image ? (
+                <img src={promo.image} alt="" className="h-full w-20 shrink-0 object-cover" />
+              ) : (
+                <div className="h-full w-20 shrink-0 bg-header" />
+              )}
+              <div className="flex min-w-0 flex-1 flex-col justify-center px-3 py-2">
+                <p className="truncate text-sm font-semibold tracking-tight">{title}</p>
+                {body ? <p className="mt-0.5 line-clamp-2 text-xs leading-snug text-muted">{body}</p> : null}
+              </div>
+            </article>
+          );
+        })}
+      </div>
+    </section>
   );
 }

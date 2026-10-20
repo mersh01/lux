@@ -76,6 +76,7 @@ export function ReviewComposer({
   initialImages = [],
   mode = "full",
   autoPhoto = false,
+  plain = false,
   onSaved,
   onCancel,
 }: {
@@ -85,6 +86,7 @@ export function ReviewComposer({
   initialImages?: string[];
   mode?: "rate" | "comment" | "full";
   autoPhoto?: boolean;
+  plain?: boolean;
   onSaved?: (next: Hotel) => void;
   onCancel?: () => void;
 }) {
@@ -175,13 +177,13 @@ export function ReviewComposer({
   }
 
   return (
-    <div className={onCancel ? "" : "rounded-lg border border-line bg-surface p-4"}>
-      {onCancel ? null : (
+    <div className={plain || onCancel ? "" : "rounded-lg border border-line bg-surface p-4"}>
+      {plain || onCancel ? null : (
         <p className="mb-2 text-sm font-medium">{t(mode === "comment" ? "reviews.writeComment" : "reviews.write")}</p>
       )}
       {mode === "full" || !initialRating ? (
         <div>
-          <p className="mb-2 text-sm font-medium">{t("reviews.ratePrompt")}</p>
+          {plain ? null : <p className="mb-2 text-sm font-medium">{t("reviews.ratePrompt")}</p>}
           <Rating value={rating} myRating={rating || undefined} onRate={setRating} />
         </div>
       ) : null}

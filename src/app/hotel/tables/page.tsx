@@ -2,11 +2,15 @@
 
 import { AppHeader } from "@/components/layout/AppShell";
 import { AccessGate } from "@/components/hotel/AccessGate";
+import { TableQr } from "@/components/hotel/TableQr";
 import { Button } from "@/components/ui/Button";
 import { Card, EmptyState } from "@/components/ui/Primitives";
+import { OrderChannelFields } from "@/components/hotel/OrderChannelFields";
 import { Field, SelectField } from "@/components/ui/Fields";
+import { Modal } from "@/components/ui/Modal";
 import { api } from "@/lib/api";
 import { errorText } from "@/lib/errorText";
+import { ALL_ORDER_CHANNELS, type OrderChannel, parseOrderChannels } from "@/lib/orderChannels";
 import { hasPerm } from "@/lib/permissions";
 import { useApp, useQuery } from "@/lib/store";
 import type { DiningTable, Hotel } from "@/lib/types";
@@ -24,10 +28,15 @@ export default function HotelTablesPage() {
   const [acceptsDelivery, setAcceptsDelivery] = useState(hotel?.acceptsDelivery !== false);
   const [acceptsPickup, setAcceptsPickup] = useState(hotel?.acceptsPickup !== false);
   const [acceptsDineIn, setAcceptsDineIn] = useState(hotel?.acceptsDineIn !== false);
+  const [orderChannels, setOrderChannels] = useState<OrderChannel[]>(
+    hotel ? parseOrderChannels(hotel.orderChannels) : [...ALL_ORDER_CHANNELS],
+  );
   const canCreate = Boolean(user && hasPerm(user, "tables", "create"));
   const canUpdate = Boolean(user && hasPerm(user, "tables", "update"));
   const canDelete = Boolean(user && hasPerm(user, "tables", "delete"));
   const canOps = Boolean(user && hasPerm(user, "dashboard", "update"));
+  const [created, setCreated] = useState<DiningTable | null>(null);
+  const [createError, setCreateError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!hotel) return;
@@ -35,6 +44,7 @@ export default function HotelTablesPage() {
     setAcceptsDelivery(hotel.acceptsDelivery !== false);
     setAcceptsPickup(hotel.acceptsPickup !== false);
     setAcceptsDineIn(hotel.acceptsDineIn !== false);
+    setOrderChannels(parseOrderChannels(hotel.orderChannels));
   }, [hotel]);
 
   return (
@@ -42,6 +52,14 @@ export default function HotelTablesPage() {
       <div className="-mx-4 -mt-4 mb-4 lg:-mx-6">
         <AppHeader title={t("hotel.tables")} />
       </div>
+      <Modal open={Boolean(created)} title={created ? created.label : t("table.qrReady")} onClose={() => setCreated(null)}>
+        {created ? (
+          <div>
+            <p className="text-sm text-muted">{t("table.qrReadyBody")}</p>
+            <TableQr table={created} />
+          </div>
+        ) : null}
+      </Modal>
       {hotel && canOps ? (
         <Card className="mb-4">
           <h2 className="font-bold">{t("hotel.ops")}</h2>
@@ -56,6 +74,7 @@ export default function HotelTablesPage() {
                   acceptsDelivery,
                   acceptsPickup,
                   acceptsDineIn,
+                  orderChannels,
                 }),
               });
             }}
@@ -81,6 +100,7 @@ export default function HotelTablesPage() {
               <input type="checkbox" checked={acceptsDineIn} onChange={(event) => setAcceptsDineIn(event.target.checked)} />
               {t("fulfill.dineIn")}
             </label>
+            <OrderChannelFields value={orderChannels} onChange={setOrderChannels} />
             <Button>{t("profile.save")}</Button>
           </form>
         </Card>
@@ -94,13 +114,23 @@ export default function HotelTablesPage() {
               event.preventDefault();
               const formEl = event.currentTarget;
               const form = new FormData(formEl);
-              await api("/api/tables", { method: "POST", body: JSON.stringify({ label: String(form.get("label")) }) });
-              formEl.reset();
-              await reload();
+              setCreateError(null);
+              try {
+                const table = await api<DiningTable>("/api/tables", {
+                  method: "POST",
+                  body: JSON.stringify({ label: String(form.get("label")) }),
+                });
+                formEl.reset();
+                setCreated(table);
+                await reload();
+              } catch (err) {
+                setCreateError(errorText(err, t));
+              }
             }}
           >
             <Field name="label" label={t("table.label")} required />
             <Button className="self-end">{t("table.add")}</Button>
+            {createError ? <p className="text-sm text-badge md:col-span-2">{createError}</p> : null}
           </form>
         </Card>
       ) : null}
@@ -140,9 +170,7 @@ function TableCard({
   return (
     <Card>
       <p className="font-bold">{table.label}</p>
-      <p className="mt-1 break-all text-xs text-muted">
-        {t("table.qr")}: {table.qrPath}
-      </p>
+      <TableQr table={table} />
       <div className="mt-3 flex flex-wrap gap-2">
         {canUpdate ? (
           <Button type="button" size="sm" variant="secondary" onClick={() => setEditing((value) => !value)}>

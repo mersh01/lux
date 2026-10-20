@@ -1,15 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { AppHeader } from "@/components/layout/AppShell";
 import { Button } from "@/components/ui/Button";
-import { Card, EmptyState } from "@/components/ui/Primitives";
+import { DataPagination, DataTable, DataTableToolbar, type DataColumn, type DataFilter } from "@/components/ui/DataTable";
 import { Field, ImageField, SelectField, TextAreaField } from "@/components/ui/Fields";
+import { Modal } from "@/components/ui/Modal";
 import { api } from "@/lib/api";
 import { errorText } from "@/lib/errorText";
 import { pickLocalized } from "@/lib/i18n";
 import { useApp, useQuery } from "@/lib/store";
 import type { Hotel, Promotion } from "@/lib/types";
+import { useDataTable } from "@/lib/useDataTable";
 
 const TWO_WEEKS = 14 * 24 * 60 * 60 * 1000;
 
@@ -28,22 +30,128 @@ function formatWhen(value: string) {
   return date.toLocaleString();
 }
 
+function isLive(promo: Promotion) {
+  const now = Date.now();
+  return promo.active && new Date(promo.startsAt).getTime() <= now && new Date(promo.endsAt).getTime() >= now;
+}
+
 export default function AdminPromosPage() {
   const { locale, t } = useApp();
   const { data: promos, reload } = useQuery<Promotion[]>("/api/promotions?all=1");
   const { data: hotels } = useQuery<Hotel[]>("/api/hotels");
   const [image, setImage] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [showAdd, setShowAdd] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editImage, setEditImage] = useState("");
+  const [rowError, setRowError] = useState<string | null>(null);
+
+  const filters: DataFilter[] = useMemo(
+    () => [
+      {
+        id: "hotel",
+        label: t("list.hotel"),
+        options: (hotels ?? []).map((hotel) => ({
+          value: hotel.id,
+          label: pickLocalized(locale, hotel.name, hotel.nameAm, hotel.nameOm),
+        })),
+      },
+      {
+        id: "status",
+        label: t("list.status"),
+        options: [
+          { value: "live", label: t("promo.active") },
+          { value: "off", label: t("comingSoon") },
+        ],
+      },
+    ],
+    [hotels, locale, t],
+  );
+
+  const table = useDataTable<Promotion>({
+    rows: promos ?? [],
+    defaultSort: { id: "starts", dir: "desc" },
+    searchFn: (promo, q) =>
+      [
+        promo.title,
+        promo.titleAm,
+        promo.titleOm,
+        promo.hotelName,
+        promo.body,
+      ]
+        .join(" ")
+        .toLowerCase()
+        .includes(q),
+    filterFn: (promo, active) => {
+      if (active.hotel && promo.hotelId !== active.hotel) return false;
+      if (active.status === "live" && !isLive(promo)) return false;
+      if (active.status === "off" && isLive(promo)) return false;
+      return true;
+    },
+    getSortValue: (promo, id) => {
+      if (id === "title") return pickLocalized(locale, promo.title, promo.titleAm, promo.titleOm);
+      if (id === "hotel") return pickLocalized(locale, promo.hotelName ?? "", promo.hotelNameAm, promo.hotelNameOm);
+      if (id === "starts") return new Date(promo.startsAt).getTime();
+      if (id === "ends") return new Date(promo.endsAt).getTime();
+      return Number(promo.active);
+    },
+  });
+
+  const columns: DataColumn<Promotion>[] = [
+    {
+      id: "title",
+      header: t("hotel.promoTitle"),
+      sortable: true,
+      cell: (promo) => (
+        <div className="flex items-center gap-3">
+          {promo.image ? (
+            <img src={promo.image} alt="" className="size-10 rounded-md object-cover" />
+          ) : (
+            <div className="size-10 rounded-md bg-header" />
+          )}
+          <span className="font-semibold">{pickLocalized(locale, promo.title, promo.titleAm, promo.titleOm)}</span>
+        </div>
+      ),
+    },
+    {
+      id: "hotel",
+      header: t("list.hotel"),
+      sortable: true,
+      cell: (promo) => pickLocalized(locale, promo.hotelName ?? "", promo.hotelNameAm, promo.hotelNameOm) || "—",
+    },
+    { id: "starts", header: t("promo.starts"), sortable: true, cell: (promo) => formatWhen(promo.startsAt) },
+    { id: "ends", header: t("promo.ends"), sortable: true, cell: (promo) => formatWhen(promo.endsAt) },
+    {
+      id: "status",
+      header: t("list.status"),
+      sortable: true,
+      cell: (promo) => (isLive(promo) ? t("promo.active") : t("comingSoon")),
+    },
+  ];
 
   return (
     <>
       <div className="-mx-4 -mt-4 mb-4 lg:-mx-6">
         <AppHeader title={t("nav.promos")} />
       </div>
-      <Card className="mb-6">
-        <h2 className="font-bold">{t("hotel.promoAdd")}</h2>
+
+      <DataTableToolbar
+        query={table.query}
+        onQuery={table.setSearch}
+        filters={filters}
+        filterValues={table.filters}
+        onFilter={table.setFilter}
+        addLabel={t("list.addPromo")}
+        addOpen={showAdd}
+        onAddToggle={() => {
+          setError(null);
+          setShowAdd((value) => !value);
+        }}
+      />
+
+      <Modal open={showAdd} title={t("hotel.promoAdd")} wide onClose={() => setShowAdd(false)}>
         <form
-          className="mt-3 grid gap-3 md:grid-cols-2"
+          className="grid gap-3 md:grid-cols-2"
           onSubmit={async (event) => {
             event.preventDefault();
             const formEl = event.currentTarget;
@@ -68,6 +176,7 @@ export default function AdminPromosPage() {
               });
               setImage("");
               formEl.reset();
+              setShowAdd(false);
               await reload();
             } catch (err) {
               setError(errorText(err, t));
@@ -102,85 +211,57 @@ export default function AdminPromosPage() {
           {error ? <p className="text-sm text-badge md:col-span-2">{error}</p> : null}
           <Button className="md:col-span-2">{t("hotel.promoAdd")}</Button>
         </form>
-      </Card>
-      {!promos?.length ? (
-        <EmptyState title={t("nav.promos")} body="Set a restaurant, image, start time, and end time." />
-      ) : (
-        <div className="grid gap-4 md:grid-cols-2">
-          {promos.map((promo) => (
-            <PromoAdminCard key={promo.id} promo={promo} hotels={hotels ?? []} onChanged={reload} />
-          ))}
-        </div>
-      )}
-    </>
-  );
-}
+      </Modal>
 
-function PromoAdminCard({
-  promo,
-  hotels,
-  onChanged,
-}: {
-  promo: Promotion;
-  hotels: Hotel[];
-  onChanged: () => Promise<unknown>;
-}) {
-  const { locale, t } = useApp();
-  const [editing, setEditing] = useState(false);
-  const [image, setImage] = useState(promo.image || "");
-  const [error, setError] = useState<string | null>(null);
-  const title = pickLocalized(locale, promo.title, promo.titleAm, promo.titleOm);
-  const hotel = pickLocalized(locale, promo.hotelName ?? "", promo.hotelNameAm, promo.hotelNameOm);
-  const body = pickLocalized(locale, promo.body, promo.bodyAm, promo.bodyOm);
-  const now = Date.now();
-  const live = promo.active && new Date(promo.startsAt).getTime() <= now && new Date(promo.endsAt).getTime() >= now;
+      {rowError ? <p className="mb-3 text-sm text-badge">{rowError}</p> : null}
 
-  return (
-    <Card padded={false}>
-      <div className="relative h-44 overflow-hidden">
-        {promo.image ? (
-          <img src={promo.image} alt="" className="absolute inset-0 h-full w-full object-cover" />
-        ) : (
-          <div className="absolute inset-0 bg-header" />
+      <DataTable
+        columns={columns}
+        rows={table.pageRows}
+        rowKey={(promo) => promo.id}
+        sort={table.sort}
+        onSort={table.toggleSort}
+        emptyTitle={t("nav.promos")}
+        emptyBody={t("list.emptyBody")}
+        expandedId={editingId}
+        actions={(promo) => (
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                if (editingId === promo.id) setEditingId(null);
+                else {
+                  setEditingId(promo.id);
+                  setEditImage(promo.image || "");
+                  setRowError(null);
+                }
+              }}
+            >
+              {editingId === promo.id ? t("hotel.closeForm") : t("hotel.edit")}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="danger"
+              onClick={async () => {
+                await api(`/api/promotions/${promo.id}`, { method: "DELETE" });
+                if (editingId === promo.id) setEditingId(null);
+                await reload();
+              }}
+            >
+              {t("hotel.promoRemove")}
+            </Button>
+          </div>
         )}
-        <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/40 to-black/15" />
-        <div
-          className="relative z-10 flex h-full flex-col justify-end p-4 text-white"
-          style={{ textShadow: "0 1px 2px rgba(0,0,0,0.9), 0 8px 20px rgba(0,0,0,0.65)" }}
-        >
-          {hotel ? <p className="text-[11px] font-semibold uppercase tracking-[0.12em]">{hotel}</p> : null}
-          <p className="mt-1 text-lg font-semibold leading-tight">{title}</p>
-          {body ? <p className="mt-1 line-clamp-2 text-sm text-white/95">{body}</p> : null}
-        </div>
-      </div>
-      <div className="p-4">
-        <p className="text-sm text-muted">
-          {t("promo.starts")} {formatWhen(promo.startsAt)} · {t("promo.ends")} {formatWhen(promo.endsAt)}
-        </p>
-        <p className="mt-1 text-sm font-medium">{live ? t("promo.active") : t("comingSoon")}</p>
-        <div className="mt-3 flex flex-wrap gap-2">
-          <Button type="button" variant="secondary" size="sm" onClick={() => setEditing((value) => !value)}>
-            {editing ? t("hotel.closeForm") : t("hotel.edit")}
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={async () => {
-              await api(`/api/promotions/${promo.id}`, { method: "DELETE" });
-              await onChanged();
-            }}
-          >
-            {t("hotel.promoRemove")}
-          </Button>
-        </div>
-        {editing ? (
+        expandedRow={(promo) => (
           <form
-            className="mt-4 grid gap-3"
+            className="grid max-w-4xl gap-3 md:grid-cols-2"
             onSubmit={async (event) => {
               event.preventDefault();
               const form = new FormData(event.currentTarget);
-              setError(null);
+              setRowError(null);
               try {
                 await api(`/api/promotions/${promo.id}`, {
                   method: "PATCH",
@@ -192,21 +273,21 @@ function PromoAdminCard({
                     body: String(form.get("body")),
                     bodyAm: String(form.get("bodyAm")),
                     bodyOm: String(form.get("bodyOm")),
-                    image,
+                    image: editImage,
                     startsAt: String(form.get("startsAt")),
                     endsAt: String(form.get("endsAt")),
                     active: form.get("active") === "on",
                   }),
                 });
-                setEditing(false);
-                await onChanged();
+                setEditingId(null);
+                await reload();
               } catch (err) {
-                setError(errorText(err, t));
+                setRowError(errorText(err, t));
               }
             }}
           >
             <SelectField name="hotelId" label={t("promo.hotel")} defaultValue={promo.hotelId} required>
-              {hotels.map((place) => (
+              {(hotels ?? []).map((place) => (
                 <option key={place.id} value={place.id}>
                   {pickLocalized(locale, place.name, place.nameAm, place.nameOm)}
                 </option>
@@ -215,33 +296,34 @@ function PromoAdminCard({
             <Field name="title" label={t("hotel.promoTitle")} defaultValue={promo.title} required />
             <Field name="titleAm" label="Amharic title" defaultValue={promo.titleAm} />
             <Field name="titleOm" label="Afaan Oromoo title" defaultValue={promo.titleOm} />
-            <Field
-              name="startsAt"
-              type="datetime-local"
-              label={t("promo.starts")}
-              defaultValue={toDatetimeLocal(promo.startsAt)}
-              required
-            />
-            <Field
-              name="endsAt"
-              type="datetime-local"
-              label={t("promo.ends")}
-              defaultValue={toDatetimeLocal(promo.endsAt)}
-              required
-            />
+            <Field name="startsAt" type="datetime-local" label={t("promo.starts")} defaultValue={toDatetimeLocal(promo.startsAt)} required />
+            <Field name="endsAt" type="datetime-local" label={t("promo.ends")} defaultValue={toDatetimeLocal(promo.endsAt)} required />
             <TextAreaField name="body" label={t("hotel.promoBody")} defaultValue={promo.body} />
             <TextAreaField name="bodyAm" label="Amharic details" defaultValue={promo.bodyAm} />
             <TextAreaField name="bodyOm" label="Afaan Oromoo details" defaultValue={promo.bodyOm} />
-            <ImageField label={t("hotel.promoImage")} value={image} onChange={setImage} />
+            <div className="md:col-span-2">
+              <ImageField label={t("hotel.promoImage")} value={editImage} onChange={setEditImage} />
+            </div>
             <label className="flex items-center gap-2 text-sm font-medium">
               <input type="checkbox" name="active" defaultChecked={promo.active} className="size-4 accent-primary" />
               {t("promo.active")}
             </label>
-            {error ? <p className="text-sm text-badge">{error}</p> : null}
-            <Button>{t("hotel.saveChanges")}</Button>
+            <Button className="md:col-span-2">{t("hotel.saveChanges")}</Button>
           </form>
-        ) : null}
-      </div>
-    </Card>
+        )}
+        footer={
+          <DataPagination
+            page={table.page}
+            pageCount={table.pageCount}
+            total={table.total}
+            start={table.start}
+            end={table.end}
+            onPage={table.setPage}
+          pageSize={table.pageSize}
+          onPageSize={table.setPageSize}
+          />
+        }
+      />
+    </>
   );
 }

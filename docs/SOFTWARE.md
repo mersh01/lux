@@ -32,8 +32,6 @@ The interface is in **English**, **Amharic (አማርኛ)**, and **Afaan Oromoo*
 | **Delivery (in-house)** | Created as hotel rider | `/delivery` | Only that hotel’s jobs when the hotel uses in-house (or both) |
 | **Admin** | First-run setup, or another admin | `/admin` | Users, hotels, all orders, platform settings |
 
-`lux@lux.app` is a demo “all roles” account. Role switching is allowed only when `ALLOW_ROLE_SWITCH=1` (local demo). Leave that off in production.
-
 ### Staff jobs (inside a hotel)
 
 Hotel staff have a `staffRole` in addition to `hotel_staff`:
@@ -163,7 +161,6 @@ Any side can cancel when the rules allow. Digital orders stay out of the kitchen
 - Customers only see their own bookings; hotel staff are scoped to their assigned hotel.
 - Login/register rate limits (in memory).
 - Passwords at least 8 characters. Register creates **customers** only (unless rider signup is enabled).
-- Role switch is demo-only.
 - Production cookies are `Secure`. `AUTH_SECRET` is required in production.
 - Security headers via middleware.
 
@@ -193,7 +190,6 @@ Open [http://localhost:3000](http://localhost:3000). Seed **resets these passwor
 
 | Who | Email | Password |
 |---|---|---|
-| All roles (demo switcher) | `lux@lux.app` | `lux123` |
 | Admin | `admin@lux.app` | `admin123` |
 | Owner — Teacher’s Lounge | `dawit@hotel.et` | `owner123` |
 | Owner — Sew Sabi | `saba@hotel.et` | `owner123` |
@@ -230,7 +226,7 @@ Demo properties sit in Addis Ababa (Bole, Kazanchis, Piassa). Teacher’s Lounge
 - **Live GPS tracking of the rider** — maps and ETA exist; continuous tracking does not.
 - Rate limits reset if the server process restarts (they are in memory).
 
-For Ethiopia go-live: set a strong `AUTH_SECRET`, set `APP_URL`, configure Chapa keys, keep `ALLOW_ROLE_SWITCH` and public rider signup off, and use HTTPS.
+For Ethiopia go-live: set a strong `AUTH_SECRET`, set `APP_URL`, configure Chapa keys, keep public rider signup off, and use HTTPS.
 
 ---
 

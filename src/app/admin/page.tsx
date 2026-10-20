@@ -32,7 +32,10 @@ export default function AdminHomePage() {
         <StatCard label={t("nav.orders")} value={String(stats?.liveOrders ?? 0)} />
         <StatCard label="GMV" value={formatMoney(stats?.gmv ?? 0)} />
       </div>
-      <p className="mt-4 text-sm">
+      <p className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-sm">
+        <Link href="/admin/reviews" className="font-semibold text-primary">
+          {t("nav.reviews")}
+        </Link>
         <Link href="/admin/settings" className="font-semibold text-primary">
           {t("settings.title")}
         </Link>

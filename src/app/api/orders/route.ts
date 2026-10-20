@@ -3,21 +3,24 @@ import { catchRoute, jsonError, requireSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { hotelIdFor, orderDto, orderInclude } from "@/lib/serializers";
 import { mePayload } from "@/lib/me";
-import { hotelAudience, notifyUsers } from "@/lib/notify";
 import { viewerPlace, visibleJob } from "@/lib/placeFilter";
 import { sameCity } from "@/lib/geo";
-import { getSettings } from "@/lib/settings";
-import { canRiderServeHotel, isOrderType } from "@/lib/fulfillment";
+import { getSettings, platformDeliveryFee } from "@/lib/settings";
 import {
-  allowSimulatedPay,
+  availableOrderTypes,
+  canRiderServeHotel,
+  hotelFulfillFlags,
+  intersectFulfillFlags,
+  isOrderType,
+} from "@/lib/fulfillment";
+import {
   appOrigin,
   chapaPaymentOptions,
   digitalAvailable,
   initializeChapa,
-  isDigital,
-  isPaymentMethod,
   orderKitchenStatus,
 } from "@/lib/payment";
+import { hotelAcceptsChannel, resolveOrderSource } from "@/lib/orderChannels";
 
 export async function GET(request: Request) {
   try {
@@ -86,13 +89,31 @@ export async function POST(request: Request) {
       lng?: number;
       paymentMethod?: string;
       tableToken?: string;
+      paymentEmail?: string;
+      source?: string;
     };
     const fulfillment = isOrderType(body.type) ? body.type : "delivery";
-    const method = isPaymentMethod(body.paymentMethod) ? body.paymentMethod : "cash";
-    if (isDigital(method) && !digitalAvailable() && !allowSimulatedPay()) {
+    const orderSource = resolveOrderSource({
+      tableToken: body.tableToken,
+      headerClient: request.headers.get("x-lux-client"),
+      bodySource: body.source,
+    });
+    // Customer food orders are Chapa-only — pay before kitchen sees the ticket.
+    const method = "chapa" as const;
+    if (!digitalAvailable()) {
       return jsonError("payment.unavailable", 400);
     }
-    const user = await prisma.user.findUnique({ where: { id: session.id } });
+    let user = await prisma.user.findUnique({ where: { id: session.id } });
+    if (!user) return jsonError("Please sign in", 401);
+    const payEmail = body.paymentEmail?.trim().toLowerCase();
+    const needsPayEmail = user.email.endsWith("@guest.lux");
+    if (needsPayEmail) {
+      if (!payEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payEmail)) {
+        return jsonError("checkout.emailRequired", 400);
+      }
+      user = await prisma.user.update({ where: { id: user.id }, data: { email: payEmail } });
+    }
+    const chapaEmail = user.email;
     const cart = await prisma.cartItem.findMany({
       where: { userId: session.id },
       include: {
@@ -119,14 +140,25 @@ export async function POST(request: Request) {
     if (fulfillment === "dine-in" && table && cart.some((row) => row.item.hotelId !== table.hotelId)) {
       return jsonError("table.otherHotel", 400);
     }
-    if (fulfillment === "delivery" && cart.some((row) => row.item.hotel.acceptsDelivery === false)) {
-      return jsonError("fulfill.noDelivery", 400);
-    }
-    if (fulfillment === "pickup" && cart.some((row) => row.item.hotel.acceptsPickup === false)) {
-      return jsonError("fulfill.noPickup", 400);
-    }
-    if (fulfillment === "dine-in" && cart.some((row) => row.item.hotel.acceptsDineIn === false)) {
+    const settings = await getSettings();
+    const hotelFlags = intersectFulfillFlags(cart.map((row) => hotelFulfillFlags(row.item.hotel)));
+    const restaurantIds = new Set(cart.map((row) => row.item.hotelId));
+    const tableSession = Boolean(body.tableToken?.trim());
+    const allowedTypes = availableOrderTypes({
+      hotelFlags,
+      platform: settings,
+      restaurantCount: restaurantIds.size,
+      tableSession,
+    });
+    if (!allowedTypes.includes(fulfillment)) {
+      if (fulfillment === "delivery") return jsonError("fulfill.noDelivery", 400);
+      if (fulfillment === "pickup") return jsonError("fulfill.noPickup", 400);
       return jsonError("fulfill.noDineIn", 400);
+    }
+    for (const row of cart) {
+      if (!hotelAcceptsChannel(row.item.hotel, orderSource)) {
+        return jsonError(`channel.${orderSource}Off`, 400);
+      }
     }
     const customerPlace = { lat: user?.lat, lng: user?.lng, address: body.address?.trim() || user?.address || "" };
     const seated = fulfillment === "dine-in" && Boolean(table);
@@ -147,13 +179,20 @@ export async function POST(request: Request) {
     const dropoffLat = Number(body.lat) || user?.lat || 0;
     const dropoffLng = Number(body.lng) || user?.lng || 0;
     const kitchen = orderKitchenStatus(method);
-    const paymentRef = isDigital(method) ? `lux-${randomUUID()}` : "";
+    const paymentRef = `lux-${randomUUID()}`;
     const created = await prisma.$transaction(async (tx) => {
       const last = await tx.order.findFirst({ orderBy: { number: "desc" }, select: { number: true } });
       let number = (last?.number ?? 100) + 1;
       const orders = [];
       for (const [hotelId, lines] of groups) {
-        const total = lines.reduce((sum, row) => sum + row.item.price * row.quantity, 0);
+        const itemsTotal = lines.reduce((sum, row) => sum + row.item.price * row.quantity, 0);
+        const deliveryFee = platformDeliveryFee(
+          itemsTotal,
+          fulfillment,
+          lines[0]?.item.hotel.deliveryMode,
+          settings,
+        );
+        const total = itemsTotal + deliveryFee;
         const order = await tx.order.create({
           data: {
             number,
@@ -161,12 +200,14 @@ export async function POST(request: Request) {
             customerId: session.id,
             status: kitchen.status,
             type: fulfillment,
+            source: orderSource,
             address: fulfillment === "delivery" ? address : "",
             dropoffLat: fulfillment === "delivery" ? dropoffLat : 0,
             dropoffLng: fulfillment === "delivery" ? dropoffLng : 0,
             tableCode: table && table.hotelId === hotelId ? table.token : "",
             tableLabel: table && table.hotelId === hotelId ? table.label : "",
             total,
+            deliveryFee,
             paymentMethod: method,
             paymentStatus: kitchen.paymentStatus,
             paymentRef,
@@ -186,7 +227,7 @@ export async function POST(request: Request) {
                 toStatus: "pending",
                 actorId: session.id,
                 actorRole: "customer",
-                note: `${fulfillment}:${method}`,
+                note: `${orderSource}:${fulfillment}:${method}`,
               },
             },
           },
@@ -198,35 +239,23 @@ export async function POST(request: Request) {
       await tx.cartItem.deleteMany({ where: { userId: session.id } });
       return orders;
     });
-    if (!isDigital(method)) {
-      for (const order of created) {
-        await notifyUsers(await hotelAudience(order.hotelId), {
-          key: "notify.orderCreated",
-          params: { number: order.number, name: order.hotel?.name ?? "" },
-          href: "/hotel/orders",
-          kind: "order",
-        });
-      }
-    }
-    let checkoutUrl: string | undefined;
-    if (isDigital(method) && digitalAvailable() && user) {
-      const amount = created.reduce((sum, order) => sum + order.total, 0);
-      checkoutUrl = await initializeChapa({
-        amount,
-        email: user.email,
-        firstName: user.name.split(" ")[0] || "Guest",
-        txRef: paymentRef,
-        returnUrl: `${appOrigin(request)}/customer/orders?pay=${encodeURIComponent(paymentRef)}`,
-        callbackUrl: `${appOrigin(request)}/api/payments/webhook`,
-        paymentOptions: chapaPaymentOptions(method),
-      });
-    }
+    // Kitchen is notified only after Chapa marks the payment paid.
+    const amount = created.reduce((sum, order) => sum + order.total, 0);
+    const checkoutUrl = await initializeChapa({
+      amount,
+      email: chapaEmail,
+      firstName: user.name.split(" ")[0] || "Guest",
+      phone: user.phone || undefined,
+      txRef: paymentRef,
+      returnUrl: `${appOrigin(request)}/api/payments/return?pay=${encodeURIComponent(paymentRef)}`,
+      callbackUrl: `${appOrigin(request)}/api/payments/webhook`,
+      paymentOptions: chapaPaymentOptions(method),
+    });
     return Response.json({
       orders: created.map(orderDto),
       order: orderDto(created[0]),
       checkoutUrl,
-      simulate: isDigital(method) && !digitalAvailable() && allowSimulatedPay(),
-      paymentRef: paymentRef || undefined,
+      paymentRef,
       me: await mePayload(session.id),
     });
   } catch (error) {

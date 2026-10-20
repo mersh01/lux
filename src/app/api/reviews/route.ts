@@ -49,7 +49,13 @@ export async function GET(request: Request) {
         include: hotelInclude,
       });
       if (!hotel) return jsonError("Hotel not found", 404);
-      if (!visibleInCity(viewer, hotel)) {
+      const desk =
+        session &&
+        (session.role === "admin" ||
+          session.role === "hotel_owner" ||
+          session.role === "hotel_staff") &&
+        (session.role === "admin" || session.hotelId === hotel.id || hotel.ownerId === session.id);
+      if (!desk && !visibleInCity(viewer, hotel)) {
         if (query.get("hub") === "1") return jsonError("city.blocked", 403);
         return Response.json([]);
       }
@@ -118,7 +124,10 @@ export async function GET(request: Request) {
       return Response.json(pack);
     }
     const hotels = await prisma.hotel.findMany({ select: { id: true, lat: true, lng: true, address: true } });
-    const visibleIds = hotels.filter((hotel) => visibleInCity(viewer, hotel)).map((hotel) => hotel.id);
+    const visibleIds =
+      session?.role === "admin"
+        ? hotels.map((hotel) => hotel.id)
+        : hotels.filter((hotel) => visibleInCity(viewer, hotel)).map((hotel) => hotel.id);
     if (!visibleIds.length) return Response.json([]);
     const rows = await prisma.review.findMany({
       where: { hotelId: { in: visibleIds } },
@@ -156,7 +165,9 @@ export async function POST(request: Request) {
     const existing = await prisma.review.findUnique({
       where: { hotelId_userId: { hotelId: body.hotelId, userId: session.id } },
     });
-    if (!existing && !access.canCreate) return jsonError("reviews.needOrder", 400);
+    if (!existing && !access.canCreate) {
+      return jsonError(access.waitingOnOrder ? "reviews.needOrderDone" : "reviews.needOrder", 400);
+    }
     const rating = Math.round(body.rating);
     const rawComment = body.comment;
     const hasCommentField = typeof rawComment === "string";
@@ -177,7 +188,7 @@ export async function POST(request: Request) {
     await notifyUsers(await hotelAudience(body.hotelId), {
       key: "notify.review",
       params: { name: reviewer?.name ?? "Customer", rating },
-      href: "/hotel",
+      href: "/hotel/reviews",
       kind: "review",
     });
     const fresh = await prisma.hotel.findUnique({ where: { id: body.hotelId }, include: hotelInclude });

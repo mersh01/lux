@@ -18,6 +18,8 @@ const MODULE_KEYS: Record<HotelModule, MsgKey> = {
   menu: "perm.menu",
   rooms: "perm.rooms",
   tables: "perm.tables",
+  waiter: "nav.waiter",
+  inventory: "nav.inventory",
   staff: "perm.staff",
 };
 
@@ -37,7 +39,28 @@ export function PermMatrix({
 }) {
   const { t } = useApp();
   return (
-    <div className="overflow-x-auto">
+    <div className="min-w-0 max-w-full">
+      <div className="space-y-3 md:hidden">
+        {HOTEL_MODULES.map((module) => (
+          <div key={module} className="rounded-md border border-line bg-surface-muted/60 p-3">
+            <p className="text-sm font-semibold">{t(MODULE_KEYS[module])}</p>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              {PERM_ACTIONS.map((action) => (
+                <label key={action} className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={value[module].includes(action)}
+                    onChange={() => onChange(togglePerm(value, module, action))}
+                    aria-label={`${t(MODULE_KEYS[module])} ${t(ACTION_KEYS[action])}`}
+                  />
+                  {t(ACTION_KEYS[action])}
+                </label>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="hidden overflow-x-auto md:block">
       <table className="w-full min-w-[420px] text-left text-sm">
         <thead>
           <tr className="border-b border-line text-xs uppercase tracking-wide text-muted">
@@ -67,6 +90,7 @@ export function PermMatrix({
           ))}
         </tbody>
       </table>
+      </div>
     </div>
   );
 }

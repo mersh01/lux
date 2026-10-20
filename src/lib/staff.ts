@@ -33,6 +33,6 @@ export function canServe(actor: Actor) {
 
 export function canSeeHotelNav(actor: Actor, href: string) {
   const module = hrefToModule(href);
-  if (!module) return actor.role === "admin" || actor.role === "hotel_owner";
+  if (!module) return true;
   return hasPerm(actor, module, "read");
 }

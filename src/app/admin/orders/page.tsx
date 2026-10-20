@@ -1,20 +1,72 @@
 "use client";
 
+import { useMemo, useState } from "react";
 import { AppHeader } from "@/components/layout/AppShell";
 import { Button } from "@/components/ui/Button";
-import { EmptyState, StatusBadge } from "@/components/ui/Primitives";
+import { StatusBadge } from "@/components/ui/Primitives";
+import { DataPagination, DataTable, DataTableToolbar, type DataColumn, type DataFilter } from "@/components/ui/DataTable";
 import { api } from "@/lib/api";
 import { errorText } from "@/lib/errorText";
 import { formatMoney } from "@/lib/format";
+import type { MsgKey } from "@/lib/i18n";
 import { useApp, useQuery } from "@/lib/store";
-import type { Order } from "@/lib/types";
-import { useState } from "react";
+import type { Order, OrderStatus, OrderType, PaymentStatus } from "@/lib/types";
+import { useDataTable } from "@/lib/useDataTable";
+
+const STATUSES: OrderStatus[] = ["pending", "preparing", "ready", "delivering", "completed", "cancelled"];
+const TYPES: OrderType[] = ["delivery", "pickup", "dine-in"];
+const PAYMENTS: PaymentStatus[] = ["unpaid", "pending", "paid", "failed", "refunded"];
 
 export default function AdminOrdersPage() {
   const { t, refresh } = useApp();
   const { data: orders, reload } = useQuery<Order[]>("/api/orders");
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
+
+  const filters: DataFilter[] = useMemo(
+    () => [
+      {
+        id: "status",
+        label: t("list.status"),
+        options: STATUSES.map((status) => ({ value: status, label: t(`status.${status}` as MsgKey) })),
+      },
+      {
+        id: "type",
+        label: t("list.type"),
+        options: TYPES.map((type) => ({ value: type, label: type })),
+      },
+      {
+        id: "payment",
+        label: t("list.payment"),
+        options: PAYMENTS.map((status) => ({ value: status, label: status })),
+      },
+    ],
+    [t],
+  );
+
+  const table = useDataTable<Order>({
+    rows: orders ?? [],
+    defaultSort: { id: "number", dir: "desc" },
+    searchFn: (order, q) =>
+      [`#${order.number}`, order.hotelName, order.customerName, order.riderName, order.type, order.status, order.paymentStatus]
+        .join(" ")
+        .toLowerCase()
+        .includes(q),
+    filterFn: (order, active) =>
+      (!active.status || order.status === active.status) &&
+      (!active.type || order.type === active.type) &&
+      (!active.payment || order.paymentStatus === active.payment),
+    getSortValue: (order, id) => {
+      if (id === "number") return order.number;
+      if (id === "hotel") return order.hotelName;
+      if (id === "customer") return order.customerName || "";
+      if (id === "type") return order.type;
+      if (id === "status") return order.status;
+      if (id === "payment") return order.paymentStatus;
+      if (id === "total") return order.total;
+      return "";
+    },
+  });
 
   async function refund(order: Order) {
     setError("");
@@ -30,89 +82,74 @@ export default function AdminOrdersPage() {
     }
   }
 
+  const columns: DataColumn<Order>[] = [
+    { id: "number", header: "#", sortable: true, cell: (order) => <span className="font-semibold">#{order.number}</span> },
+    { id: "hotel", header: t("list.hotel"), sortable: true, cell: (order) => order.hotelName },
+    { id: "customer", header: t("role.customer"), sortable: true, cell: (order) => order.customerName || "—" },
+    { id: "type", header: t("list.type"), sortable: true, cell: (order) => <span className="capitalize">{order.type}</span> },
+    {
+      id: "source",
+      header: t("list.source"),
+      cell: (order) => t(`source.${order.source ?? "web"}` as MsgKey),
+    },
+    { id: "status", header: t("list.status"), sortable: true, cell: (order) => <StatusBadge status={order.status} /> },
+    {
+      id: "payment",
+      header: t("list.payment"),
+      sortable: true,
+      cell: (order) => (
+        <span className="text-xs font-semibold uppercase tracking-wide">
+          {order.paymentMethod} · {order.paymentStatus}
+        </span>
+      ),
+    },
+    { id: "rider", header: t("role.delivery"), cell: (order) => order.riderName || "—" },
+    { id: "total", header: "Total", sortable: true, cell: (order) => formatMoney(order.total) },
+  ];
+
   return (
     <>
       <div className="-mx-4 -mt-4 mb-4 lg:-mx-6">
         <AppHeader title={t("admin.allOrders")} />
       </div>
       {error ? <p className="mb-3 text-sm text-badge">{error}</p> : null}
-      {!orders?.length ? (
-        <EmptyState title={t("admin.noOrders")} body={t("admin.noOrdersBody")} />
-      ) : (
-        <>
-          <div className="grid gap-3 lg:hidden">
-            {orders.map((order) => (
-              <article key={order.id} className="rounded-lg bg-surface p-4 shadow-card">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="font-semibold">#{order.number}</p>
-                    <p className="truncate text-sm text-muted">{order.hotelName}</p>
-                    <p className="truncate text-sm text-muted">{order.customerName || "—"}</p>
-                  </div>
-                  <StatusBadge status={order.status} />
-                </div>
-                <p className="mt-2 text-sm capitalize">{order.type}</p>
-                <p className="mt-1 text-xs font-semibold uppercase tracking-wide text-muted">
-                  {order.paymentMethod} · {order.paymentStatus}
-                </p>
-                <p className="mt-1 text-sm text-muted">
-                  {order.riderName ? t("hotel.rider", { name: order.riderName }) : t("admin.noRider")}
-                </p>
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-semibold">{formatMoney(order.total)}</span>
-                  {order.paymentStatus === "paid" ? (
-                    <Button size="sm" variant="secondary" disabled={busyId === order.id} onClick={() => void refund(order)}>
-                      {t("admin.refund")}
-                    </Button>
-                  ) : null}
-                </div>
-              </article>
-            ))}
-          </div>
-          <div className="hidden overflow-x-auto rounded-lg bg-surface shadow-card lg:block">
-            <table className="w-full min-w-[880px] text-sm">
-              <thead className="text-left text-muted">
-                <tr>
-                  <th className="px-4 py-3">Order</th>
-                  <th>Hotel</th>
-                  <th>Customer</th>
-                  <th>Type</th>
-                  <th>Order</th>
-                  <th>Payment</th>
-                  <th>Rider</th>
-                  <th>Total</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                {orders.map((order) => (
-                  <tr key={order.id} className="border-t border-line">
-                    <td className="px-4 py-3 font-semibold">#{order.number}</td>
-                    <td>{order.hotelName}</td>
-                    <td>{order.customerName || "—"}</td>
-                    <td className="capitalize">{order.type}</td>
-                    <td>
-                      <StatusBadge status={order.status} />
-                    </td>
-                    <td className="uppercase text-xs font-semibold tracking-wide">
-                      {order.paymentMethod} · {order.paymentStatus}
-                    </td>
-                    <td>{order.riderName || "—"}</td>
-                    <td>{formatMoney(order.total)}</td>
-                    <td className="pr-4">
-                      {order.paymentStatus === "paid" ? (
-                        <Button size="sm" variant="secondary" disabled={busyId === order.id} onClick={() => void refund(order)}>
-                          {t("admin.refund")}
-                        </Button>
-                      ) : null}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </>
-      )}
+
+      <DataTableToolbar
+        query={table.query}
+        onQuery={table.setSearch}
+        filters={filters}
+        filterValues={table.filters}
+        onFilter={table.setFilter}
+      />
+
+      <DataTable
+        columns={columns}
+        rows={table.pageRows}
+        rowKey={(order) => order.id}
+        sort={table.sort}
+        onSort={table.toggleSort}
+        emptyTitle={t("admin.noOrders")}
+        emptyBody={t("admin.noOrdersBody")}
+        actions={(order) =>
+          order.paymentStatus === "paid" ? (
+            <Button size="sm" variant="secondary" disabled={busyId === order.id} onClick={() => void refund(order)}>
+              {t("admin.refund")}
+            </Button>
+          ) : null
+        }
+        footer={
+          <DataPagination
+            page={table.page}
+            pageCount={table.pageCount}
+            total={table.total}
+            start={table.start}
+            end={table.end}
+            onPage={table.setPage}
+          pageSize={table.pageSize}
+          onPageSize={table.setPageSize}
+          />
+        }
+      />
     </>
   );
 }

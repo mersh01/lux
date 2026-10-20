@@ -16,9 +16,19 @@ import { LocationGate } from "@/components/maps/LocationGate";
 import { EmptyState, SearchInput, SectionHeader, Skeleton } from "@/components/ui/Primitives";
 import { SortBar, type RestaurantSort } from "@/components/ui/SortBar";
 import { api } from "@/lib/api";
+import { errorText } from "@/lib/errorText";
+import { venueOffersFood, venueOffersStay } from "@/lib/features";
 import { useApp, useQuery } from "@/lib/store";
 import { useToast } from "@/components/ui/Toast";
 import type { Hotel as HotelType, MenuItem, Promotion } from "@/lib/types";
+
+type PlatformFlags = {
+  enableRestaurants?: boolean;
+  enableHotels?: boolean;
+  enableDelivery?: boolean;
+  enablePickup?: boolean;
+  enableDineIn?: boolean;
+};
 
 type View = "home" | "explore" | "restaurants" | "hotels" | "delivery" | "pickup" | "dine-in" | "rooms";
 
@@ -41,8 +51,11 @@ function CustomerHomeInner() {
   const geo = coords ? `lat=${coords.lat}&lng=${coords.lng}` : "";
   const hotelQuery = coords ? `/api/hotels?sort=${sort}&dir=${dir}&${geo}` : null;
   const { data: hotels, loading: hotelsLoading } = useQuery<HotelType[]>(hotelQuery);
+  const { data: platform } = useQuery<PlatformFlags>("/api/settings");
+  const restaurantsOn = platform?.enableRestaurants !== false;
+  const hotelsOn = platform?.enableHotels !== false;
   const { data: menu, reload: reloadMenu, loading: menuLoading } = useQuery<MenuItem[]>(
-    coords ? `/api/menu?popular=1&${geo}` : null,
+    coords && restaurantsOn ? `/api/menu?popular=1&${geo}` : null,
   );
   const { data: promos } = useQuery<Promotion[]>(coords ? `/api/promotions?${geo}` : null);
   const [hits, setHits] = useState<{ dishes: MenuItem[]; hotels: HotelType[] } | null>(null);
@@ -84,28 +97,52 @@ function CustomerHomeInner() {
 
   const filteredHotels = useMemo(() => {
     const list = hotels ?? [];
-    if (view === "restaurants" || view === "explore") return list.filter((hotel) => hotel.kind !== "hotel");
-    if (view === "hotels" || view === "rooms") return list.filter((hotel) => hotel.kind !== "restaurant");
-    if (view === "delivery") return list.filter((hotel) => hotel.acceptsDelivery !== false && !hotel.comingSoon);
-    if (view === "pickup") return list.filter((hotel) => hotel.acceptsPickup !== false && !hotel.comingSoon);
-    if (view === "dine-in") return list.filter((hotel) => hotel.acceptsDineIn !== false && !hotel.comingSoon);
+    if (view === "restaurants" || view === "explore") {
+      return restaurantsOn ? list.filter((hotel) => venueOffersFood(hotel)) : [];
+    }
+    if (view === "hotels" || view === "rooms") {
+      return hotelsOn ? list.filter((hotel) => venueOffersStay(hotel)) : [];
+    }
+    if (view === "delivery") {
+      return restaurantsOn
+        ? list.filter((hotel) => venueOffersFood(hotel) && hotel.acceptsDelivery !== false && !hotel.comingSoon)
+        : [];
+    }
+    if (view === "pickup") {
+      return restaurantsOn
+        ? list.filter((hotel) => venueOffersFood(hotel) && hotel.acceptsPickup !== false && !hotel.comingSoon)
+        : [];
+    }
+    if (view === "dine-in") {
+      return restaurantsOn
+        ? list.filter((hotel) => venueOffersFood(hotel) && hotel.acceptsDineIn !== false && !hotel.comingSoon)
+        : [];
+    }
     return list;
-  }, [hotels, view]);
+  }, [hotels, view, restaurantsOn, hotelsOn]);
 
   const stays = useMemo(
-    () => (hotels ?? []).filter((hotel) => hotel.kind === "hotel" || hotel.kind === "both"),
-    [hotels],
+    () => (hotelsOn ? (hotels ?? []).filter((hotel) => venueOffersStay(hotel)) : []),
+    [hotels, hotelsOn],
   );
   const kitchens = useMemo(
-    () => (hotels ?? []).filter((hotel) => hotel.kind !== "hotel"),
-    [hotels],
+    () => (restaurantsOn ? (hotels ?? []).filter((hotel) => venueOffersFood(hotel)) : []),
+    [hotels, restaurantsOn],
   );
 
   async function likeDish(item: MenuItem) {
-    await api(`/api/menu/${item.id}/like`, { method: "POST" });
-    await reloadMenu();
-    if (query.trim()) {
-      setHits(await api(`/api/search?q=${encodeURIComponent(query.trim())}${geo ? `&${geo}` : ""}`));
+    if (!item.liked && item.canLike === false) {
+      toast(t("item.needOrderToLike"));
+      return;
+    }
+    try {
+      await api(`/api/menu/${item.id}/like`, { method: "POST" });
+      await reloadMenu();
+      if (query.trim()) {
+        setHits(await api(`/api/search?q=${encodeURIComponent(query.trim())}${geo ? `&${geo}` : ""}`));
+      }
+    } catch (err) {
+      toast(errorText(err, t));
     }
   }
 
@@ -138,24 +175,35 @@ function CustomerHomeInner() {
       <div className="no-scrollbar mt-3 flex gap-2 overflow-x-auto pb-1 md:mt-4">
         {(
           [
-            ["restaurants", t("home.catRestaurants"), UtensilsCrossed],
-            ["hotels", t("home.catHotels"), Building2],
-            ["delivery", t("home.catDelivery"), Bike],
-            ["pickup", t("home.catTakeaway"), ShoppingBag],
-            ["dine-in", t("home.catDineIn"), Coffee],
+            restaurantsOn ? (["restaurants", t("home.catRestaurants"), UtensilsCrossed] as const) : null,
+            hotelsOn ? (["hotels", t("home.catHotels"), Building2] as const) : null,
+            restaurantsOn && platform?.enableDelivery !== false
+              ? (["delivery", t("home.catDelivery"), Bike] as const)
+              : null,
+            restaurantsOn && platform?.enablePickup !== false
+              ? (["pickup", t("home.catTakeaway"), ShoppingBag] as const)
+              : null,
+            restaurantsOn && platform?.enableDineIn !== false
+              ? (["dine-in", t("home.catDineIn"), Coffee] as const)
+              : null,
           ] as const
-        ).map(([id, label, Icon]) => (
-          <Link
-            key={id}
-            href={`/customer?view=${id}`}
-            className={`inline-flex shrink-0 items-center gap-2 rounded-md border px-3.5 py-2.5 text-sm font-medium transition-colors ${
-              view === id ? "border-header bg-header text-header-ink" : "border-line bg-surface text-ink hover:border-ink/20"
-            }`}
-          >
-            <Icon size={16} strokeWidth={1.75} />
-            {label}
-          </Link>
-        ))}
+        )
+          .filter(Boolean)
+          .map((entry) => {
+            const [id, label, Icon] = entry!;
+            return (
+              <Link
+                key={id}
+                href={`/customer?view=${id}`}
+                className={`inline-flex shrink-0 items-center gap-2 rounded-md border px-3.5 py-2.5 text-sm font-medium transition-colors ${
+                  view === id ? "border-header bg-header text-header-ink" : "border-line bg-surface text-ink hover:border-ink/20"
+                }`}
+              >
+                <Icon size={16} strokeWidth={1.75} />
+                {label}
+              </Link>
+            );
+          })}
       </div>
 
       {promos && promos.length > 0 && !listing ? (
@@ -164,7 +212,7 @@ function CustomerHomeInner() {
         </section>
       ) : null}
 
-      {!listing ? (
+      {!listing && restaurantsOn ? (
         <section className="mt-5 md:mt-8">
           <SectionHeader title={t("home.popular")} />
           {menuLoading && !menu ? (
@@ -196,6 +244,7 @@ function CustomerHomeInner() {
         </section>
       ) : null}
 
+      {(listing || restaurantsOn) ? (
       <section className="mt-6 md:mt-10">
         <SectionHeader
           title={
@@ -215,7 +264,7 @@ function CustomerHomeInner() {
           </div>
           ) : !coords ? (
           <LocationGate />
-        ) : !filteredHotels.length ? (
+        ) : !(listing ? filteredHotels : kitchens).length ? (
           <EmptyState title={t("home.noHotels")} body={t("home.noHotelsBody")} />
         ) : (
           <div className="mt-4 grid gap-4 md:grid-cols-2">
@@ -225,8 +274,9 @@ function CustomerHomeInner() {
           </div>
         )}
       </section>
+      ) : null}
 
-      {!listing && stays.length > 0 ? (
+      {!listing && hotelsOn && stays.length > 0 ? (
         <section className="mt-6 md:mt-10">
           <SectionHeader
             title={t("home.popularHotels")}

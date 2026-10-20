@@ -1,21 +1,26 @@
 "use client";
 
-import { ShoppingCart } from "lucide-react";
+import Link from "next/link";
+import { ShoppingCart, Store } from "lucide-react";
 import { useParams, useRouter } from "next/navigation";
 import { VendorLine } from "@/components/customer/Cards";
 import { Button } from "@/components/ui/Button";
+import { HeartButton } from "@/components/ui/HeartButton";
 import { EmptyState } from "@/components/ui/Primitives";
 import { api } from "@/lib/api";
+import { errorText } from "@/lib/errorText";
 import { formatMoney } from "@/lib/format";
 import { isMsgKey, pickLocalized } from "@/lib/i18n";
 import { useApp, useQuery } from "@/lib/store";
+import { useToast } from "@/components/ui/Toast";
 import type { Hotel, MenuItem } from "@/lib/types";
 
 export default function ItemDetailsPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
+  const toast = useToast();
   const { refresh, locale, t } = useApp();
-  const { data: item, error } = useQuery<MenuItem>(`/api/menu/${params.id}`);
+  const { data: item, error, reload } = useQuery<MenuItem>(`/api/menu/${params.id}`);
   const { data: hotel } = useQuery<Hotel>(item ? `/api/hotels/${item.hotelId}` : null);
 
   if (error) {
@@ -28,6 +33,24 @@ export default function ItemDetailsPage() {
   }
   if (!item) return <EmptyState title={t("auth.loading")} body={t("item.loadingBody")} />;
 
+  const dish = item;
+  const hotelName =
+    pickLocalized(locale, dish.hotelName ?? "", dish.hotelNameAm, dish.hotelNameOm) ||
+    (hotel ? pickLocalized(locale, hotel.name, hotel.nameAm, hotel.nameOm) : "");
+
+  async function toggleLike() {
+    if (!dish.liked && dish.canLike === false) {
+      toast(t("item.needOrderToLike"));
+      return;
+    }
+    try {
+      await api(`/api/menu/${dish.id}/like`, { method: "POST" });
+      await reload();
+    } catch (err) {
+      toast(errorText(err, t));
+    }
+  }
+
   return (
     <div className="-mx-4 -mt-4 lg:-mx-6">
       <header className="flex items-center gap-3 px-4 py-4">
@@ -38,14 +61,36 @@ export default function ItemDetailsPage() {
         <span className="w-10" />
       </header>
       <div className="mx-auto grid max-w-4xl gap-8 px-4 pb-10 lg:grid-cols-[1.1fr_0.9fr] lg:items-start">
-        {item.image ? (
-          <img src={item.image} alt={item.name} className="aspect-[4/3] w-full rounded-lg object-cover" />
-        ) : (
-          <div className="grid aspect-[4/3] place-items-center rounded-lg bg-surface-muted">No photo</div>
-        )}
+        <div className="relative">
+          {item.image ? (
+            <img src={item.image} alt={item.name} className="aspect-[4/3] w-full rounded-lg object-cover" />
+          ) : (
+            <div className="grid aspect-[4/3] place-items-center rounded-lg bg-surface-muted">No photo</div>
+          )}
+          <div className="absolute right-3 top-3 rounded-full bg-surface/90 p-1.5 shadow-card">
+            <HeartButton
+              liked={item.liked}
+              count={item.likes}
+              onClick={() => void toggleLike()}
+              disabled={!item.liked && item.canLike === false}
+              label={!item.liked && item.canLike === false ? t("item.needOrderToLike") : undefined}
+            />
+          </div>
+        </div>
         <div>
-          <h2 className="text-2xl font-semibold tracking-tight md:text-3xl">{pickLocalized(locale, item.name, item.nameAm, item.nameOm)}</h2>
+          <h2 className="text-2xl font-semibold tracking-tight md:text-3xl">
+            {pickLocalized(locale, item.name, item.nameAm, item.nameOm)}
+          </h2>
           <p className="mt-2 text-xl font-semibold md:text-2xl">{formatMoney(item.price)}</p>
+          {hotelName ? (
+            <Link
+              href={`/customer/restaurants/${item.hotelId}`}
+              className="mt-3 inline-flex items-center gap-2 text-sm font-medium text-accent hover:underline"
+            >
+              <Store size={16} strokeWidth={1.75} />
+              {hotelName}
+            </Link>
+          ) : null}
           <p className="mt-3 text-sm text-muted">
             {pickLocalized(locale, item.description, item.descriptionAm, item.descriptionOm)}
           </p>

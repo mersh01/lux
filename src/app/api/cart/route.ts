@@ -21,6 +21,7 @@ export async function GET() {
                 acceptsDelivery: true,
                 acceptsPickup: true,
                 acceptsDineIn: true,
+                deliveryMode: true,
               },
             },
             _count: { select: { likes: true } },

@@ -14,6 +14,12 @@ type Rules = {
   cityRadiusKm: number;
   riderPayMin: number;
   riderPayPercent: number;
+  deliveryFeePercent: number;
+  enableDelivery: boolean;
+  enablePickup: boolean;
+  enableDineIn: boolean;
+  enableRestaurants: boolean;
+  enableHotels: boolean;
 };
 
 export default function AdminSettingsPage() {
@@ -47,6 +53,72 @@ export default function AdminSettingsPage() {
               }
             }}
           >
+            <section>
+              <h2 className="text-lg font-semibold tracking-tight">{t("settings.verticalTitle")}</h2>
+              <p className="mt-1 text-sm text-muted">{t("settings.verticalHelp")}</p>
+              <div className="mt-4 grid gap-3">
+                <label className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={form.enableRestaurants !== false}
+                    onChange={(event) => setForm({ ...form, enableRestaurants: event.target.checked })}
+                  />
+                  {t("settings.enableRestaurants")}
+                </label>
+                <label className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={form.enableHotels !== false}
+                    onChange={(event) => setForm({ ...form, enableHotels: event.target.checked })}
+                  />
+                  {t("settings.enableHotels")}
+                </label>
+              </div>
+            </section>
+            <section>
+              <h2 className="text-lg font-semibold tracking-tight">{t("settings.fulfillTitle")}</h2>
+              <p className="mt-1 text-sm text-muted">{t("settings.fulfillHelp")}</p>
+              <div className="mt-4 grid gap-3">
+                <label className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={form.enableDelivery}
+                    onChange={(event) => setForm({ ...form, enableDelivery: event.target.checked })}
+                  />
+                  {t("settings.enableDelivery")}
+                </label>
+                <label className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={form.enablePickup}
+                    onChange={(event) => setForm({ ...form, enablePickup: event.target.checked })}
+                  />
+                  {t("settings.enablePickup")}
+                </label>
+                <label className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={form.enableDineIn}
+                    onChange={(event) => setForm({ ...form, enableDineIn: event.target.checked })}
+                  />
+                  {t("settings.enableDineIn")}
+                </label>
+              </div>
+            </section>
+            <section>
+              <h2 className="text-lg font-semibold tracking-tight">{t("settings.customerFee")}</h2>
+              <p className="mt-1 text-sm text-muted">{t("settings.deliveryFeeHelp")}</p>
+              <div className="mt-4">
+                <Field
+                  type="number"
+                  min={1}
+                  max={50}
+                  label={t("settings.deliveryFeePct")}
+                  value={form.deliveryFeePercent}
+                  onChange={(event) => setForm({ ...form, deliveryFeePercent: Number(event.target.value) })}
+                />
+              </div>
+            </section>
             <section>
               <h2 className="text-lg font-semibold tracking-tight">{t("settings.delivery")}</h2>
               <p className="mt-1 text-sm text-muted">{t("settings.claimHelp")}</p>

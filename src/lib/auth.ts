@@ -1,13 +1,8 @@
 import { SignJWT, jwtVerify } from "jose";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import type { Role, User } from "./types";
 
-export const ALL_ACCESS_EMAIL = "lux@lux.app";
 export const PASSWORD_MIN = 8;
-
-export function canSwitchRoles(email?: string | null) {
-  return process.env.ALLOW_ROLE_SWITCH === "1" && Boolean(email && email.trim().toLowerCase() === ALL_ACCESS_EMAIL);
-}
 
 const COOKIE = "lux_session";
 
@@ -15,7 +10,6 @@ export type Session = {
   id: string;
   role: Role;
   hotelId: string | null;
-  switcher?: boolean;
 };
 
 function secret() {
@@ -30,7 +24,6 @@ export async function signSession(session: Session) {
   return new SignJWT({
     role: session.role,
     hotelId: session.hotelId ?? "",
-    switcher: session.switcher ? "1" : "",
   })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(session.id)
@@ -39,8 +32,7 @@ export async function signSession(session: Session) {
     .sign(secret());
 }
 
-export async function readSession(): Promise<Session | null> {
-  const token = (await cookies()).get(COOKIE)?.value;
+async function sessionFromToken(token: string | undefined | null): Promise<Session | null> {
   if (!token) return null;
   try {
     const { payload } = await jwtVerify(token, secret());
@@ -48,13 +40,24 @@ export async function readSession(): Promise<Session | null> {
       id: String(payload.sub),
       role: payload.role as Role,
       hotelId: String(payload.hotelId || "") || null,
-      switcher: payload.switcher === "1" || payload.switcher === true,
     };
   } catch {
     return null;
   }
 }
 
+/** Cookie (web) or `Authorization: Bearer <jwt>` (Flutter / mobile). */
+export async function readSession(): Promise<Session | null> {
+  const headerList = await headers();
+  const auth = headerList.get("authorization");
+  if (auth?.toLowerCase().startsWith("bearer ")) {
+    const bearer = await sessionFromToken(auth.slice(7).trim());
+    if (bearer) return bearer;
+  }
+  return sessionFromToken((await cookies()).get(COOKIE)?.value);
+}
+
+/** Sets httpOnly cookie for web and returns the JWT for mobile clients. */
 export async function setSessionCookie(session: Session) {
   const token = await signSession(session);
   (await cookies()).set(COOKIE, token, {
@@ -64,6 +67,7 @@ export async function setSessionCookie(session: Session) {
     path: "/",
     maxAge: 60 * 60 * 24 * 14,
   });
+  return token;
 }
 
 export async function clearSessionCookie() {
@@ -95,7 +99,6 @@ export function publicUser(user: {
     permissions: user.permissions || undefined,
     lat: user.lat || undefined,
     lng: user.lng || undefined,
-    canSwitch: canSwitchRoles(user.email),
   };
 }
 

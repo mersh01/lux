@@ -5,14 +5,18 @@ import { AppHeader } from "@/components/layout/AppShell";
 import { AccessGate } from "@/components/hotel/AccessGate";
 import { PermMatrix } from "@/components/hotel/PermMatrix";
 import { Button } from "@/components/ui/Button";
-import { Card, EmptyState } from "@/components/ui/Primitives";
+import { DataPagination, DataTable, DataTableToolbar, type DataColumn, type DataFilter } from "@/components/ui/DataTable";
 import { Field, SelectField } from "@/components/ui/Fields";
+import { Modal } from "@/components/ui/Modal";
 import { api } from "@/lib/api";
 import { errorText } from "@/lib/errorText";
 import { defaultsForJob, hasPerm, parsePerms, stringifyPerms, type StaffPerms } from "@/lib/permissions";
 import { isStaffRole, type StaffRole } from "@/lib/staffRole";
 import { useApp, useQuery } from "@/lib/store";
 import type { User } from "@/lib/types";
+import { useDataTable } from "@/lib/useDataTable";
+
+const JOBS: StaffRole[] = ["manager", "chef", "waiter", "cashier", "rider", "general"];
 
 export default function HotelStaffPage() {
   const { user, t } = useApp();
@@ -23,38 +27,151 @@ export default function HotelStaffPage() {
   const canDelete = Boolean(user && hasPerm(user, "staff", "delete"));
   const team = (staff ?? []).filter((person) => person.role === "hotel_staff" || person.staffRole === "rider");
   const owners = (staff ?? []).filter((person) => person.role === "hotel_owner");
+  const rows = useMemo(() => [...owners, ...team], [owners, team]);
+  const [showAdd, setShowAdd] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [rowError, setRowError] = useState<string | null>(null);
+
+  const filters: DataFilter[] = [
+    {
+      id: "job",
+      label: t("staff.job"),
+      options: [
+        { value: "owner", label: t("staff.owner") },
+        ...JOBS.map((job) => ({ value: job, label: t(`staff.${job}` as "staff.general") })),
+      ],
+    },
+  ];
+
+  const table = useDataTable<User>({
+    rows,
+    defaultSort: { id: "name", dir: "asc" },
+    searchFn: (person, q) => [person.name, person.email, person.phone, person.staffRole, person.role].join(" ").toLowerCase().includes(q),
+    filterFn: (person, active) => {
+      if (!active.job) return true;
+      if (active.job === "owner") return person.role === "hotel_owner";
+      return (person.staffRole || "general") === active.job;
+    },
+    getSortValue: (person, id) => {
+      if (id === "name") return person.name;
+      if (id === "email") return person.email;
+      if (id === "job") return person.role === "hotel_owner" ? "owner" : person.staffRole || "general";
+      return person.phone;
+    },
+  });
+
+  const columns: DataColumn<User>[] = [
+    { id: "name", header: t("auth.fullName"), sortable: true, cell: (person) => <span className="font-semibold">{person.name}</span> },
+    { id: "email", header: t("profile.email"), sortable: true, cell: (person) => person.email },
+    { id: "phone", header: t("profile.phone"), cell: (person) => person.phone || "—" },
+    {
+      id: "job",
+      header: t("staff.job"),
+      sortable: true,
+      cell: (person) => (
+        <span className="inline-flex rounded-md border border-line bg-primary-soft px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide">
+          {person.role === "hotel_owner"
+            ? t("staff.owner")
+            : t(`staff.${isStaffRole(person.staffRole) ? person.staffRole : "general"}` as "staff.general")}
+        </span>
+      ),
+    },
+  ];
 
   return (
     <AccessGate module="staff">
       <div className="-mx-4 -mt-4 mb-4 lg:-mx-6">
         <AppHeader title={t("hotel.staff")} />
       </div>
-      {canCreate ? <CreateStaffForm onCreated={reload} /> : null}
-      {!team.length && !owners.length ? (
-        <EmptyState title={t("staff.empty")} body={t("staff.emptyBody")} />
-      ) : (
-        <div className="grid gap-3">
-          {owners.map((person) => (
-            <Card key={person.id}>
-              <p className="font-bold">{person.name}</p>
-              <p className="mt-2 inline-flex rounded-md border border-line bg-primary-soft px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide">
-                {t("staff.owner")}
-              </p>
-              <p className="mt-2 text-sm">{person.email}</p>
-              <p className="text-sm text-muted">{person.phone}</p>
-            </Card>
-          ))}
-          {team.map((person) => (
-            <StaffCard
-              key={person.id}
+
+      <DataTableToolbar
+        query={table.query}
+        onQuery={table.setSearch}
+        filters={filters}
+        filterValues={table.filters}
+        onFilter={table.setFilter}
+        addLabel={canCreate ? t("list.addStaff") : undefined}
+        addOpen={showAdd}
+        onAddToggle={canCreate ? () => setShowAdd((value) => !value) : undefined}
+      />
+
+      {canCreate ? (
+        <Modal open={showAdd} title={t("staff.create")} wide onClose={() => setShowAdd(false)}>
+          <CreateStaffForm onCreated={async () => { setShowAdd(false); await reload(); }} />
+        </Modal>
+      ) : null}
+      {rowError ? <p className="mb-3 text-sm text-badge">{rowError}</p> : null}
+
+      <DataTable
+        columns={columns}
+        rows={table.pageRows}
+        rowKey={(person) => person.id}
+        sort={table.sort}
+        onSort={table.toggleSort}
+        emptyTitle={t("staff.empty")}
+        emptyBody={t("staff.emptyBody")}
+        expandedId={editingId}
+        actions={(person) => {
+          if (person.role === "hotel_owner") return null;
+          return (
+            <div className="flex flex-wrap justify-end gap-2">
+              {canUpdate ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => setEditingId((current) => (current === person.id ? null : person.id))}
+                >
+                  {editingId === person.id ? t("hotel.closeForm") : t("hotel.edit")}
+                </Button>
+              ) : null}
+              {canDelete ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="danger"
+                  onClick={async () => {
+                    setRowError(null);
+                    try {
+                      await api(`/api/users/${person.id}`, { method: "DELETE" });
+                      if (editingId === person.id) setEditingId(null);
+                      await reload();
+                    } catch (err) {
+                      setRowError(errorText(err, t));
+                    }
+                  }}
+                >
+                  {t("staff.remove")}
+                </Button>
+              ) : null}
+            </div>
+          );
+        }}
+        expandedRow={(person) =>
+          person.role === "hotel_owner" || !canUpdate ? null : (
+            <StaffEditForm
               person={person}
-              canUpdate={canUpdate}
-              canDelete={canDelete}
-              onSaved={reload}
+              onSaved={async () => {
+                setEditingId(null);
+                await reload();
+              }}
+              onError={setRowError}
             />
-          ))}
-        </div>
-      )}
+          )
+        }
+        footer={
+          <DataPagination
+            page={table.page}
+            pageCount={table.pageCount}
+            total={table.total}
+            start={table.start}
+            end={table.end}
+            onPage={table.setPage}
+          pageSize={table.pageSize}
+          onPageSize={table.setPageSize}
+          />
+        }
+      />
     </AccessGate>
   );
 }
@@ -66,11 +183,10 @@ function CreateStaffForm({ onCreated }: { onCreated: () => Promise<unknown> }) {
   const [error, setError] = useState<string | null>(null);
 
   return (
-    <Card className="mb-4">
-      <h2 className="font-bold">{t("staff.create")}</h2>
-      <p className="mt-1 text-sm text-muted">{t("perm.hint")}</p>
+    <>
+      <p className="mb-3 text-sm text-muted">{t("perm.hint")}</p>
       <form
-        className="mt-3 grid gap-3 md:grid-cols-2"
+        className="grid gap-3 md:grid-cols-2"
         onSubmit={async (event) => {
           event.preventDefault();
           const formEl = event.currentTarget;
@@ -99,8 +215,8 @@ function CreateStaffForm({ onCreated }: { onCreated: () => Promise<unknown> }) {
         }}
       >
         <Field name="name" label={t("auth.fullName")} required />
-        <Field name="email" type="email" label="Email" required />
-        <Field name="phone" label="Phone" />
+        <Field name="email" type="email" label={t("profile.email")} required />
+        <Field name="phone" label={t("profile.phone")} />
         <Field name="password" type="password" label={t("auth.password")} minLength={8} required />
         <SelectField
           name="staffRole"
@@ -113,12 +229,11 @@ function CreateStaffForm({ onCreated }: { onCreated: () => Promise<unknown> }) {
             setPerms(defaultsForJob(next));
           }}
         >
-          <option value="manager">{t("staff.manager")}</option>
-          <option value="chef">{t("staff.chef")}</option>
-          <option value="waiter">{t("staff.waiter")}</option>
-          <option value="cashier">{t("staff.cashier")}</option>
-          <option value="rider">{t("staff.rider")}</option>
-          <option value="general">{t("staff.general")}</option>
+          {JOBS.map((jobOption) => (
+            <option key={jobOption} value={jobOption}>
+              {t(`staff.${jobOption}` as "staff.general")}
+            </option>
+          ))}
         </SelectField>
         <div className="md:col-span-2">
           <PermMatrix value={perms} onChange={setPerms} />
@@ -126,27 +241,23 @@ function CreateStaffForm({ onCreated }: { onCreated: () => Promise<unknown> }) {
         {error ? <p className="text-sm text-badge md:col-span-2">{error}</p> : null}
         <Button className="md:col-span-2">{t("staff.create")}</Button>
       </form>
-    </Card>
+    </>
   );
 }
 
-function StaffCard({
+function StaffEditForm({
   person,
-  canUpdate,
-  canDelete,
   onSaved,
+  onError,
 }: {
   person: User;
-  canUpdate: boolean;
-  canDelete: boolean;
   onSaved: () => Promise<unknown>;
+  onError: (message: string | null) => void;
 }) {
   const { t } = useApp();
   const initialJob = isStaffRole(person.staffRole) ? person.staffRole : "general";
   const [job, setJob] = useState<StaffRole>(initialJob);
   const [perms, setPerms] = useState<StaffPerms>(() => parsePerms(person.permissions, person.staffRole));
-  const [error, setError] = useState<string | null>(null);
-  const [open, setOpen] = useState(false);
 
   useEffect(() => {
     setJob(isStaffRole(person.staffRole) ? person.staffRole : "general");
@@ -160,86 +271,45 @@ function StaffCard({
   const dirty = stringifyPerms(perms) !== saved || job !== initialJob;
 
   return (
-    <Card>
-      <p className="font-bold">{person.name}</p>
-      <p className="mt-2 inline-flex rounded-md border border-line bg-primary-soft px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide">
-        {t(`staff.${initialJob}` as "staff.general")}
-      </p>
-      <p className="mt-2 text-sm">{person.email}</p>
-      <p className="text-sm text-muted">{person.phone}</p>
-      {canUpdate || canDelete ? (
-        <div className="mt-3 flex flex-wrap gap-2">
-          {canUpdate ? (
-            <Button type="button" size="sm" variant="secondary" onClick={() => setOpen((value) => !value)}>
-              {open ? t("hotel.closeForm") : t("hotel.edit")}
-            </Button>
-          ) : null}
-          {canDelete ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="danger"
-              onClick={async () => {
-                setError(null);
-                try {
-                  await api(`/api/users/${person.id}`, { method: "DELETE" });
-                  await onSaved();
-                } catch (err) {
-                  setError(errorText(err, t));
-                }
-              }}
-            >
-              {t("staff.remove")}
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
-      {open && canUpdate ? (
-        <form
-          className="mt-4 grid gap-3"
-          onSubmit={async (event) => {
-            event.preventDefault();
-            setError(null);
-            try {
-              await api(`/api/users/${person.id}`, {
-                method: "PATCH",
-                body: JSON.stringify({
-                  staffRole: job,
-                  permissions: perms,
-                }),
-              });
-              await onSaved();
-            } catch (err) {
-              setError(errorText(err, t));
-            }
-          }}
-        >
-          <SelectField
-            name="staffRole"
-            label={t("staff.job")}
-            value={job}
-            onChange={(event) => {
-              const next = event.target.value;
-              if (!isStaffRole(next)) return;
-              setJob(next);
-              setPerms(defaultsForJob(next));
-            }}
-          >
-            <option value="manager">{t("staff.manager")}</option>
-            <option value="chef">{t("staff.chef")}</option>
-            <option value="waiter">{t("staff.waiter")}</option>
-            <option value="cashier">{t("staff.cashier")}</option>
-            <option value="rider">{t("staff.rider")}</option>
-            <option value="general">{t("staff.general")}</option>
-          </SelectField>
-          <p className="text-sm text-muted">{t("perm.hint")}</p>
-          <PermMatrix value={perms} onChange={setPerms} />
-          {error ? <p className="text-sm text-badge">{error}</p> : null}
-          <Button disabled={!dirty}>{t("staff.save")}</Button>
-        </form>
-      ) : error ? (
-        <p className="mt-2 text-sm text-badge">{error}</p>
-      ) : null}
-    </Card>
+    <form
+      className="grid max-w-3xl gap-3"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        onError(null);
+        try {
+          await api(`/api/users/${person.id}`, {
+            method: "PATCH",
+            body: JSON.stringify({
+              staffRole: job,
+              permissions: perms,
+            }),
+          });
+          await onSaved();
+        } catch (err) {
+          onError(errorText(err, t));
+        }
+      }}
+    >
+      <SelectField
+        name="staffRole"
+        label={t("staff.job")}
+        value={job}
+        onChange={(event) => {
+          const next = event.target.value;
+          if (!isStaffRole(next)) return;
+          setJob(next);
+          setPerms(defaultsForJob(next));
+        }}
+      >
+        {JOBS.map((jobOption) => (
+          <option key={jobOption} value={jobOption}>
+            {t(`staff.${jobOption}` as "staff.general")}
+          </option>
+        ))}
+      </SelectField>
+      <p className="text-sm text-muted">{t("perm.hint")}</p>
+      <PermMatrix value={perms} onChange={setPerms} />
+      <Button disabled={!dirty}>{t("staff.save")}</Button>
+    </form>
   );
 }

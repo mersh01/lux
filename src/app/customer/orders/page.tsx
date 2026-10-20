@@ -36,19 +36,52 @@ export default function OrdersPage() {
   const { refresh, locale, t } = useApp();
   const { data: orders, reload } = useQuery<Order[]>("/api/orders");
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [checkingPay, setCheckingPay] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   useEffect(() => {
-    const pay = new URLSearchParams(window.location.search).get("pay");
+    const params = new URLSearchParams(window.location.search);
+    const pay = params.get("pay") || params.get("tx_ref") || params.get("trx_ref");
+    const paymentHint = params.get("payment");
     if (!pay) return;
-    void api("/api/payments/verify", { method: "POST", body: JSON.stringify({ txRef: pay }) })
-      .then(() => reload())
-      .then(() => refresh())
-      .catch(() => undefined);
-  }, [reload, refresh]);
+
+    if (paymentHint === "paid") setNotice(t("payment.confirmed"));
+    if (paymentHint === "failed") setNotice(t("payment.notCompleted"));
+
+    let cancelled = false;
+    setCheckingPay(true);
+    void (async () => {
+      try {
+        const result = await api<{ paid?: boolean; status?: string }>("/api/payments/verify", {
+          method: "POST",
+          body: JSON.stringify({ txRef: pay }),
+        });
+        if (cancelled) return;
+        await reload();
+        await refresh();
+        if (result.paid) {
+          setNotice(t("payment.confirmed"));
+          setError(null);
+        } else if (result.status === "failed" || paymentHint === "failed") {
+          setNotice(t("payment.notCompleted"));
+        }
+        window.history.replaceState({}, "", "/customer/orders");
+      } catch {
+        if (!cancelled) setNotice(t("payment.notCompleted"));
+      } finally {
+        if (!cancelled) setCheckingPay(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [reload, refresh, t]);
 
   async function payNow(order: Order) {
     setError(null);
+    setNotice(null);
     setBusyId(order.id);
     try {
       const result = await api<{ checkoutUrl?: string; paid?: boolean }>("/api/payments", {
@@ -58,6 +91,9 @@ export default function OrdersPage() {
       if (result.checkoutUrl) {
         window.location.href = result.checkoutUrl;
         return;
+      }
+      if (result.paid) {
+        setNotice(t("payment.confirmed"));
       }
       await reload();
       await refresh();
@@ -89,6 +125,8 @@ export default function OrdersPage() {
       <div className="-mx-4 -mt-4 mb-4 lg:-mx-6 lg:mb-6">
         <AppHeader title={t("orders.title")} backHref="/customer" />
       </div>
+      {checkingPay ? <p className="mb-3 text-sm text-muted">{t("payment.checking")}</p> : null}
+      {notice ? <p className="mb-3 text-sm font-medium text-primary">{notice}</p> : null}
       {error ? <p className="mb-3 text-sm text-badge">{error}</p> : null}
       {!orders?.length ? (
         <EmptyState

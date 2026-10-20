@@ -2,15 +2,21 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { AppHeader } from "@/components/layout/AppShell";
 import { LocationGate } from "@/components/maps/LocationGate";
-import { HotelSocialPost, PhotoGalleryModal, uniquePhotos } from "@/components/reviews/SocialReview";
+import {
+  CommentSheet,
+  HotelSocialPost,
+  PhotoGalleryModal,
+  uniquePhotos,
+} from "@/components/reviews/SocialReview";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/Primitives";
-import { pickLocalized } from "@/lib/i18n";
+import { api } from "@/lib/api";
+import { isMsgKey, pickLocalized } from "@/lib/i18n";
 import { useApp, useQuery } from "@/lib/store";
-import type { HotelReview } from "@/lib/types";
+import { useToast } from "@/components/ui/Toast";
+import type { Hotel, HotelReview, ReviewHub } from "@/lib/types";
 
 function groupByHotel(reviews: HotelReview[]) {
   const groups = new Map<string, HotelReview[]>();
@@ -24,10 +30,22 @@ function groupByHotel(reviews: HotelReview[]) {
 
 export default function ReviewsPage() {
   const { t, locale, coords } = useApp();
-  const router = useRouter();
+  const toast = useToast();
   const geo = coords ? `?lat=${coords.lat}&lng=${coords.lng}` : "";
-  const { data: reviews } = useQuery<HotelReview[]>(coords ? `/api/reviews${geo}` : null);
+  const geoAmp = coords ? `&lat=${coords.lat}&lng=${coords.lng}` : "";
+  const { data: reviews, reload: reloadFeed } = useQuery<HotelReview[]>(coords ? `/api/reviews${geo}` : null);
   const [photoHotel, setPhotoHotel] = useState<string | null>(null);
+  const [commentHotelId, setCommentHotelId] = useState<string | null>(null);
+
+  const { data: commentHotel, setData: setCommentHotel } = useQuery<Hotel>(
+    commentHotelId ? `/api/hotels/${commentHotelId}${geo}` : null,
+  );
+  const { data: hub, reload: reloadHub } = useQuery<ReviewHub>(
+    commentHotelId
+      ? `/api/reviews?hotelId=${commentHotelId}&hub=1&sort=recent&limit=50&offset=0${geoAmp}`
+      : null,
+  );
+
   const groups = useMemo(
     () =>
       groupByHotel(
@@ -40,6 +58,31 @@ export default function ReviewsPage() {
     [photoGroup[0]?.hotelImage],
     ...photoGroup.map((review) => review.images),
   );
+  const sheetReviews = hub?.reviews ?? groups.find((g) => g[0]?.hotelId === commentHotelId) ?? [];
+
+  async function removeMine() {
+    const mine = hub?.mine;
+    if (!mine) return;
+    if (!window.confirm(t("reviews.deleteConfirm"))) return;
+    try {
+      const next = await api<Hotel>(`/api/reviews/${mine.id}`, { method: "DELETE" });
+      setCommentHotel(next);
+      await reloadHub();
+      await reloadFeed();
+    } catch {
+      toast(t("reviews.postFail"));
+    }
+  }
+
+  async function report(id: string) {
+    try {
+      await api(`/api/reviews/${id}`, { method: "POST", body: JSON.stringify({ action: "report" }) });
+      toast(t("reviews.reported"));
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "";
+      toast(isMsgKey(message) ? t(message) : t("reviews.postFail"));
+    }
+  }
 
   return (
     <>
@@ -76,9 +119,7 @@ export default function ReviewsPage() {
                 rating={average}
                 reviews={group.length}
                 preview={group}
-                onComment={() => {
-                  router.push(`/customer/restaurants/${latest.hotelId}?tab=reviews&comments=1`);
-                }}
+                onComment={() => setCommentHotelId(latest.hotelId)}
                 onPhotos={() => setPhotoHotel(latest.hotelId)}
               />
             );
@@ -91,6 +132,33 @@ export default function ReviewsPage() {
         photos={photoAlbum}
         onClose={() => setPhotoHotel(null)}
       />
+      {commentHotel ? (
+        <CommentSheet
+          open={Boolean(commentHotelId)}
+          title={t("reviews.commentCount", { n: hub?.total ?? sheetReviews.length })}
+          reviews={sheetReviews}
+          hotel={commentHotel}
+          canReview={hub?.canReview}
+          canEdit={hub?.canEdit}
+          needOrder={hub?.needOrder}
+          mine={hub?.mine}
+          onClose={() => setCommentHotelId(null)}
+          onHotel={(next) => {
+            setCommentHotel(next);
+            void reloadFeed();
+          }}
+          onSaved={async () => {
+            await reloadHub();
+            await reloadFeed();
+          }}
+          onReport={(id) => void report(id)}
+          onDelete={() => void removeMine()}
+          onOpenPhoto={(src) => {
+            setPhotoHotel(commentHotelId);
+            void src;
+          }}
+        />
+      ) : null}
     </>
   );
 }

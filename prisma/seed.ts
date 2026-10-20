@@ -722,19 +722,7 @@ async function main() {
     data: { lat: GINNIR.lat, lng: GINNIR.lng },
   });
 
-  const lux = await upsertUser({
-    email: "lux@lux.app",
-    name: "Lux Demo",
-    password: "lux123",
-    role: "admin",
-    phone: "+251900000000",
-    address: GINNIR.address,
-    hotelId: teachers.id,
-  });
-  await prisma.user.update({
-    where: { id: lux.id },
-    data: { lat: GINNIR.lat, lng: GINNIR.lng },
-  });
+  await prisma.user.deleteMany({ where: { email: "lux@lux.app" } });
 
   const settings = {
     claimRangeKm: "15",
@@ -757,7 +745,6 @@ async function main() {
 
   console.log("Seeded Lux demo data (EN / አማርኛ / Afaan Oromoo).");
   console.log("Accounts:");
-  console.log("  lux@lux.app / lux123     (ALL ROLES — switch after sign in)");
   console.log("  admin@lux.app / admin123");
   console.log("  dawit@hotel.et / owner123  (Teacher's Lounge)");
   console.log("  saba@hotel.et / owner123   (Sew Sabi)");

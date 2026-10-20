@@ -1,4 +1,5 @@
-import { catchRoute, jsonError, publicUser, requireSession } from "@/lib/auth";
+import bcrypt from "bcryptjs";
+import { catchRoute, jsonError, PASSWORD_MIN, publicUser, requireSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { ALL_ROLES, type Role } from "@/lib/types";
 import { isStaffRole } from "@/lib/staff";
@@ -34,13 +35,27 @@ export async function PATCH(request: Request, ctx: Ctx) {
       phone?: string;
       staffRole?: string;
       permissions?: unknown;
+      password?: string;
     };
     const existing = await prisma.user.findUnique({ where: { id } });
     if (!existing) return jsonError("User not found", 404);
+    if (body.password != null && body.password !== "") {
+      if (body.password.length < PASSWORD_MIN) {
+        return jsonError(`Password must be at least ${PASSWORD_MIN} characters`, 400);
+      }
+      // Admin may reset any account; hotel managers only their staff (already gated by canEditUser).
+    }
     if (session.role !== "admin") {
       if (body.role && body.role !== existing.role && body.role !== "hotel_staff" && body.role !== "delivery") {
         return jsonError("staff.noTeam", 403);
       }
+    }
+    if (
+      session.role === "admin" &&
+      body.role === "hotel_staff" &&
+      existing.role !== "hotel_staff"
+    ) {
+      return jsonError("Restaurant staff are created by the restaurant owner", 403);
     }
     if (body.role && !ALL_ROLES.includes(body.role as Role)) return jsonError("Invalid role", 400);
     if (existing.role === "admin" && body.role && body.role !== "admin") {
@@ -60,6 +75,7 @@ export async function PATCH(request: Request, ctx: Ctx) {
         ...(body.phone != null ? { phone: body.phone } : {}),
         ...(staffRole ? { staffRole } : {}),
         ...(permissions !== undefined ? { permissions } : {}),
+        ...(body.password ? { password: await bcrypt.hash(body.password, 10) } : {}),
       },
     });
     return Response.json(publicUser(user));

@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { AppHeader } from "@/components/layout/AppShell";
 import { StatCard, Card, StatusBadge, EmptyState } from "@/components/ui/Primitives";
 import { Button } from "@/components/ui/Button";
@@ -13,9 +14,19 @@ import { formatMoney } from "@/lib/format";
 import { pickLocalized } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import { errorText } from "@/lib/errorText";
-import { hasPerm } from "@/lib/permissions";
+import { hasPerm, type HotelModule } from "@/lib/permissions";
 import { useApp, useQuery } from "@/lib/store";
 import type { Hotel, Order, Room } from "@/lib/types";
+
+const FALLBACK_PAGES: { module: HotelModule; href: string }[] = [
+  { module: "orders", href: "/hotel/orders" },
+  { module: "kitchen", href: "/hotel/orders?view=kitchen" },
+  { module: "menu", href: "/hotel/menu" },
+  { module: "rooms", href: "/hotel/rooms" },
+  { module: "tables", href: "/hotel/tables" },
+  { module: "waiter", href: "/hotel/waiter" },
+  { module: "inventory", href: "/hotel/inventory" },
+];
 
 type HotelStats = {
   hotel: Hotel | null;
@@ -29,10 +40,18 @@ type HotelStats = {
 
 export default function HotelDashboardPage() {
   const { user, locale, t } = useApp();
+  const router = useRouter();
   const { data: stats, reload } = useQuery<HotelStats>("/api/stats");
   const { data: rooms } = useQuery<Room[]>("/api/rooms");
   const hotel = stats?.hotel;
   const hasRooms = (stats?.rooms ?? 0) > 0;
+
+  useEffect(() => {
+    if (!user || user.role !== "hotel_staff") return;
+    if (hasPerm(user, "dashboard", "read")) return;
+    const next = FALLBACK_PAGES.find((page) => hasPerm(user, page.module, "read"));
+    router.replace(next?.href ?? "/hotel/profile");
+  }, [user, router]);
 
   return (
     <AccessGate module="dashboard">
@@ -76,6 +95,11 @@ export default function HotelDashboardPage() {
               {hasPerm(user, "tables", "read") ? (
                 <Link href="/hotel/tables" className="font-semibold text-primary">
                   {t("hotel.tables")}
+                </Link>
+              ) : null}
+              {hasPerm(user, "dashboard", "read") ? (
+                <Link href="/hotel/reviews" className="font-semibold text-primary">
+                  {t("nav.reviews")}
                 </Link>
               ) : null}
             </p>

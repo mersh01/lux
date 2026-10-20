@@ -1,9 +1,12 @@
 import { catchRoute, jsonError, requireSession } from "@/lib/auth";
+import { venueOffersFood } from "@/lib/features";
+import { orderedMenuItemIds } from "@/lib/menuLikeAccess";
 import { prisma } from "@/lib/prisma";
 import { hotelIdFor, menuDto } from "@/lib/serializers";
 import { coordsFromUrl, livePlace, viewerPlace, visibleInCity } from "@/lib/placeFilter";
 import { hotelActor } from "@/lib/hotelActor";
 import { assertPerm } from "@/lib/permissions";
+import { getSettings } from "@/lib/settings";
 
 export async function GET(request: Request) {
   try {
@@ -21,31 +24,49 @@ export async function GET(request: Request) {
     const items = await prisma.menuItem.findMany({
       where: hotelId ? { hotelId } : {},
       include: {
-        hotel: { select: { name: true, nameAm: true, nameOm: true, lat: true, lng: true, address: true, comingSoon: true } },
+        hotel: {
+          select: {
+            name: true,
+            nameAm: true,
+            nameOm: true,
+            lat: true,
+            lng: true,
+            address: true,
+            comingSoon: true,
+            kind: true,
+          },
+        },
         _count: { select: { likes: true } },
       },
       orderBy: popular ? { likes: { _count: "desc" } } : { createdAt: "desc" },
       ...(popular ? { take: 8 } : {}),
     });
     const viewer = livePlace(await viewerPlace(session?.id ?? null), coordsFromUrl(request.url));
+    const platform = await getSettings();
+    const customerView = !session || session.role === "customer";
     const visible = items.filter((item) => {
       if (!visibleInCity(viewer, item.hotel)) return false;
       if (item.hotel.comingSoon && session?.role !== "hotel_owner" && session?.role !== "hotel_staff" && session?.role !== "admin") {
         return false;
       }
+      if (customerView && (platform.enableRestaurants === false || !venueOffersFood(item.hotel))) {
+        return false;
+      }
       return true;
     });
+    const ids = visible.map((item) => item.id);
     const likedIds = session
       ? new Set(
           (
             await prisma.menuLike.findMany({
-              where: { userId: session.id, menuItemId: { in: visible.map((item) => item.id) } },
+              where: { userId: session.id, menuItemId: { in: ids } },
               select: { menuItemId: true },
             })
           ).map((row) => row.menuItemId),
         )
       : new Set<string>();
-    return Response.json(visible.map((item) => menuDto(item, likedIds.has(item.id))));
+    const orderedIds = session ? await orderedMenuItemIds(session.id, ids) : new Set<string>();
+    return Response.json(visible.map((item) => menuDto(item, likedIds.has(item.id), orderedIds.has(item.id))));
   } catch (error) {
     return catchRoute(error);
   }

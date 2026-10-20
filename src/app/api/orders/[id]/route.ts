@@ -9,6 +9,13 @@ import { getSettings } from "@/lib/settings";
 import { hotelActor } from "@/lib/hotelActor";
 import { canRiderServeHotel, needsRider } from "@/lib/fulfillment";
 import {
+  notifyHotelOrderUpdate,
+  notifyCustomerOrderUpdate,
+  notifyDeliveryNewJob,
+  notifyRiderUpdate,
+} from "@/lib/sse";
+import { notifyTelegramOrderStatus } from "@/lib/telegram/notify";
+import {
   actorLabel,
   canActorTransition,
   canCancelOrder,
@@ -101,6 +108,14 @@ export async function PATCH(request: Request, ctx: Ctx) {
         actorId: session.id,
         actorRole: actorLabel(actor),
         note: body.reason?.trim() || "",
+      });
+      notifyHotelOrderUpdate(order.hotelId, { id, status: "cancelled", number: order.number });
+      notifyCustomerOrderUpdate(order.customerId, { id, status: "cancelled", number: order.number });
+      void notifyTelegramOrderStatus({
+        number: order.number,
+        status: "cancelled",
+        customerId: order.customerId,
+        hotelId: order.hotelId,
       });
       return Response.json(orderDto(updated));
     }
@@ -198,6 +213,14 @@ export async function PATCH(request: Request, ctx: Ctx) {
         href: "/customer/orders",
         kind: "order",
       });
+      notifyHotelOrderUpdate(order.hotelId, { id, status: "delivering", number: order.number });
+      notifyCustomerOrderUpdate(order.customerId, { id, status: "delivering", number: order.number });
+      void notifyTelegramOrderStatus({
+        number: order.number,
+        status: "delivering",
+        customerId: order.customerId,
+        hotelId: order.hotelId,
+      });
       return Response.json(orderDto(updated));
     }
 
@@ -274,6 +297,17 @@ export async function PATCH(request: Request, ctx: Ctx) {
           kind: "order",
         },
       );
+    }
+    notifyHotelOrderUpdate(order.hotelId, { id, status, number: order.number });
+    notifyCustomerOrderUpdate(order.customerId, { id, status, number: order.number });
+    void notifyTelegramOrderStatus({
+      number: order.number,
+      status,
+      customerId: order.customerId,
+      hotelId: order.hotelId,
+    });
+    if (status === "ready" && needsRider(order.type)) {
+      notifyDeliveryNewJob({ id, number: order.number, hotelId: order.hotelId, address: order.address || "" });
     }
     return Response.json(orderDto(updated));
   } catch (error) {

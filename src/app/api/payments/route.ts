@@ -7,17 +7,15 @@ import {
   digitalAvailable,
   initializeChapa,
   isPaymentMethod,
-  PAYMENT_METHODS,
-  verifyChapa,
+  verifyChapaWithRetry,
 } from "@/lib/payment";
 import { prisma } from "@/lib/prisma";
 import { orderDto, orderInclude } from "@/lib/serializers";
 import { canRetryDigitalPay, recordOrderEvents } from "@/lib/orderWorkflow";
 
 export async function GET() {
-  const digital = digitalAvailable() || allowSimulatedPay();
   return Response.json({
-    methods: digital ? PAYMENT_METHODS : ["cash"],
+    methods: ["chapa"] as const,
     digitalLive: digitalAvailable(),
     simulate: allowSimulatedPay() && !digitalAvailable(),
   });
@@ -61,7 +59,7 @@ export async function POST(request: Request) {
       return Response.json({ orders: paid.map(orderDto), paid: true });
     }
     if (!digitalAvailable()) return jsonError("payment.unavailable", 400);
-    const already = await verifyChapa(paymentRef);
+    const already = await verifyChapaWithRetry(paymentRef);
     if (already.ok) {
       const paid = await fulfillPaidOrders(paymentRef);
       return Response.json({ orders: paid.map(orderDto), paid: true });
@@ -78,7 +76,7 @@ export async function POST(request: Request) {
       email: user.email,
       firstName: user.name.split(" ")[0] || "Guest",
       txRef: paymentRef,
-      returnUrl: `${appOrigin(request)}/customer/orders?pay=${encodeURIComponent(paymentRef)}`,
+      returnUrl: `${appOrigin(request)}/api/payments/return?pay=${encodeURIComponent(paymentRef)}`,
       callbackUrl: `${appOrigin(request)}/api/payments/webhook`,
       paymentOptions: chapaPaymentOptions(method),
     });

@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 
 export async function GET() {
   try {
-    await requireSession(["admin", "hotel_owner", "hotel_staff", "delivery", "customer"]);
+    // Public read — guests browsing home/reviews need platform flags too.
     return Response.json(await getSettings());
   } catch (error) {
     return catchRoute(error);

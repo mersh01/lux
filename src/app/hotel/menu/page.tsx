@@ -115,13 +115,13 @@ export default function HotelMenuPage() {
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {items.map((item) => (
-            <Card key={item.id} padded={false}>
+            <Card key={item.id} padded={false} className="min-w-0">
               {item.image ? (
-                <img src={item.image} alt={item.name} className="h-36 w-full object-cover" />
+                <img src={item.image} alt={item.name} className="aspect-[16/10] w-full object-cover" />
               ) : (
-                <div className="grid h-36 place-items-center bg-surface-muted text-sm text-muted">No photo</div>
+                <div className="grid aspect-[16/10] place-items-center bg-surface-muted text-sm text-muted">No photo</div>
               )}
-              <div className="p-4">
+              <div className="min-w-0 p-4">
                 <p className="font-semibold">{pickLocalized(locale, item.name, item.nameAm, item.nameOm)}</p>
                 <p className="text-sm text-muted">{item.category}</p>
                 <p className="mt-2 font-bold text-primary">{formatMoney(item.price)}</p>

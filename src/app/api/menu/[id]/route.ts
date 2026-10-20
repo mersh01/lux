@@ -1,5 +1,6 @@
 import { catchRoute, jsonError, requireSession } from "@/lib/auth";
 import { requireHotelScope } from "@/lib/access";
+import { hasOrderedMenuItem } from "@/lib/menuLikeAccess";
 import { prisma } from "@/lib/prisma";
 import { menuDto } from "@/lib/serializers";
 import { viewerPlace, visibleInCity } from "@/lib/placeFilter";
@@ -13,7 +14,10 @@ export async function GET(_: Request, ctx: Ctx) {
     const session = await requireSession().catch(() => null);
     const item = await prisma.menuItem.findUnique({
       where: { id },
-      include: { hotel: { select: { lat: true, lng: true, address: true } }, _count: { select: { likes: true } } },
+      include: {
+        hotel: { select: { name: true, nameAm: true, nameOm: true, lat: true, lng: true, address: true } },
+        _count: { select: { likes: true } },
+      },
     });
     if (!item) return jsonError("Item not found", 404);
     const viewer = await viewerPlace(session?.id ?? null);
@@ -21,7 +25,8 @@ export async function GET(_: Request, ctx: Ctx) {
     const liked = session
       ? Boolean(await prisma.menuLike.findUnique({ where: { userId_menuItemId: { userId: session.id, menuItemId: id } } }))
       : false;
-    return Response.json(menuDto(item, liked));
+    const canLike = session ? await hasOrderedMenuItem(session.id, id) : false;
+    return Response.json(menuDto(item, liked, canLike));
   } catch (error) {
     return catchRoute(error);
   }

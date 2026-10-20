@@ -38,7 +38,7 @@ export async function POST(request: Request, ctx: Ctx) {
       {
         key: "notify.reviewReport",
         params: { name: reporter?.name ?? "Customer", hotel: row.hotel.name },
-        href: `/customer/restaurants/${row.hotelId}?tab=reviews`,
+        href: "/admin/reviews",
         kind: "review",
       },
     );

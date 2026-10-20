@@ -4,6 +4,9 @@ import { riderPay } from "./commerce";
 import { canonicalOrderStatus, hotelAdvanceTarget } from "./orderWorkflow";
 import { readHotelGallery } from "./hotelGallery";
 import { readReviewImages } from "./reviewImageStore";
+import { parseFeatures } from "./features";
+import { parseOrderChannels } from "./orderChannels";
+
 
 export async function hotelDto(
   hotel: {
@@ -26,6 +29,9 @@ export async function hotelDto(
     acceptsPickup?: boolean;
     acceptsDineIn?: boolean;
     ownerId: string;
+    enabledFeatures?: string;
+    orderChannels?: string | null;
+    assignmentMode?: string;
     reviews?: { id?: string; rating: number; userId?: string; comment?: string }[];
     menuItems?: { category: string; _count?: { likes: number } }[];
     _count?: { menuItems: number; rooms: number; orders: number };
@@ -71,6 +77,9 @@ export async function hotelDto(
     categories,
     menuCount: hotel._count?.menuItems,
     roomCount: hotel._count?.rooms,
+    enabledFeatures: parseFeatures(hotel.enabledFeatures),
+    orderChannels: parseOrderChannels(hotel.orderChannels),
+    assignmentMode: (hotel.assignmentMode as Hotel["assignmentMode"]) || "both",
   };
 }
 
@@ -91,6 +100,8 @@ export function menuDto(
     hotel?: { name?: string; nameAm?: string; nameOm?: string; lat?: number; lng?: number; address?: string };
   },
   liked = false,
+  canLike = true,
+  ratingInfo?: { avgRating: number; ratingCount: number },
 ): MenuItem {
   return {
     id: item.id,
@@ -109,6 +120,9 @@ export function menuDto(
     descriptionOm: item.descriptionOm || undefined,
     likes: item._count?.likes ?? 0,
     liked,
+    canLike,
+    avgRating: ratingInfo?.avgRating,
+    ratingCount: ratingInfo?.ratingCount,
   };
 }
 
@@ -124,6 +138,8 @@ export const orderHotelSelect = {
   acceptsDelivery: true,
   acceptsPickup: true,
   acceptsDineIn: true,
+  orderChannels: true,
+  assignmentMode: true,
 } as const;
 
 export const orderInclude = {
@@ -141,8 +157,10 @@ export function orderDto(order: {
   riderId: string | null;
   status: string;
   type: string;
+  source?: string;
   address: string;
   total: number;
+  deliveryFee?: number;
   createdAt: Date;
   preparingAt?: Date | null;
   readyAt?: Date | null;
@@ -155,6 +173,7 @@ export function orderDto(order: {
   paymentRef?: string;
   tableCode?: string;
   tableLabel?: string;
+  assignedByHotel?: boolean;
   items: { menuItemId: string; name: string; nameAm: string; nameOm: string; quantity: number; price: number }[];
   hotel?: { name: string; nameAm?: string; nameOm?: string; lat?: number; lng?: number; address?: string };
   customer?: { name?: string | null } | null;
@@ -177,10 +196,12 @@ export function orderDto(order: {
     riderName: order.rider?.name || undefined,
     status,
     type: order.type as Order["type"],
+    source: (order.source as Order["source"]) || "web",
     address: order.address,
     dropoffLat: order.dropoffLat || undefined,
     dropoffLng: order.dropoffLng || undefined,
     total: order.total,
+    deliveryFee: order.deliveryFee || 0,
     riderPay: riderPay(order.total),
     nextStatus:
       hotelAdvanceTarget({
@@ -196,6 +217,7 @@ export function orderDto(order: {
     paymentRef: order.paymentRef || undefined,
     tableCode: order.tableCode || undefined,
     tableLabel: order.tableLabel || undefined,
+    assignedByHotel: order.assignedByHotel || false,
     createdAt: order.createdAt.toISOString(),
     preparingAt: order.preparingAt?.toISOString(),
     readyAt: order.readyAt?.toISOString(),
@@ -330,6 +352,7 @@ export function cartDto(row: {
       acceptsDelivery?: boolean;
       acceptsPickup?: boolean;
       acceptsDineIn?: boolean;
+      deliveryMode?: string;
     };
   };
 }): CartLine {
@@ -342,6 +365,7 @@ export function cartDto(row: {
     acceptsDelivery: row.item.hotel?.acceptsDelivery !== false,
     acceptsPickup: row.item.hotel?.acceptsPickup !== false,
     acceptsDineIn: row.item.hotel?.acceptsDineIn !== false,
+    deliveryMode: (row.item.hotel?.deliveryMode as CartLine["deliveryMode"]) || "both",
     quantity: row.quantity,
     item: menuDto(row.item),
   };
