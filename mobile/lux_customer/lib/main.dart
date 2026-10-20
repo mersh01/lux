@@ -37,6 +37,18 @@ class LuxCustomerApp extends StatelessWidget {
         title: 'Lux',
         debugShowCheckedModeBanner: false,
         theme: LuxTheme.dark(),
+        // Android edge-to-edge can zero MediaQuery.padding; restore viewPadding
+        // so AppBars / content sit below the status bar and camera cutout.
+        builder: (context, child) {
+          final media = MediaQuery.of(context);
+          final needsTop = media.padding.top < media.viewPadding.top;
+          final padded = needsTop
+              ? media.copyWith(
+                  padding: media.padding.copyWith(top: media.viewPadding.top),
+                )
+              : media;
+          return MediaQuery(data: padded, child: child ?? const SizedBox.shrink());
+        },
         home: const _Boot(),
       ),
     );

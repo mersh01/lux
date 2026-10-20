@@ -180,65 +180,68 @@ export async function POST(request: Request) {
     const dropoffLng = Number(body.lng) || user?.lng || 0;
     const kitchen = orderKitchenStatus(method);
     const paymentRef = paymentRefForSource(orderSource);
-    const created = await prisma.$transaction(async (tx) => {
-      const last = await tx.order.findFirst({ orderBy: { number: "desc" }, select: { number: true } });
-      let number = (last?.number ?? 100) + 1;
-      const orders = [];
-      for (const [hotelId, lines] of groups) {
-        const itemsTotal = lines.reduce((sum, row) => sum + row.item.price * row.quantity, 0);
-        const deliveryFee = platformDeliveryFee(
-          itemsTotal,
-          fulfillment,
-          lines[0]?.item.hotel.deliveryMode,
-          settings,
-        );
-        const total = itemsTotal + deliveryFee;
-        const order = await tx.order.create({
-          data: {
-            number,
-            hotelId,
-            customerId: session.id,
-            status: kitchen.status,
-            type: fulfillment,
-            source: orderSource,
-            address: fulfillment === "delivery" ? address : "",
-            dropoffLat: fulfillment === "delivery" ? dropoffLat : 0,
-            dropoffLng: fulfillment === "delivery" ? dropoffLng : 0,
-            tableCode: table && table.hotelId === hotelId ? table.token : "",
-            tableLabel: table && table.hotelId === hotelId ? table.label : "",
-            total,
-            deliveryFee,
-            paymentMethod: method,
-            paymentStatus: kitchen.paymentStatus,
-            paymentRef,
-            items: {
-              create: lines.map((row) => ({
-                menuItemId: row.item.id,
-                name: row.item.name,
-                nameAm: row.item.nameAm || "",
-                nameOm: row.item.nameOm || "",
-                quantity: row.quantity,
-                price: row.item.price,
-              })),
-            },
-            events: {
-              create: {
-                event: "created",
-                toStatus: "pending",
-                actorId: session.id,
-                actorRole: "customer",
-                note: `${orderSource}:${fulfillment}:${method}`,
+    const created = await prisma.$transaction(
+      async (tx) => {
+        const last = await tx.order.findFirst({ orderBy: { number: "desc" }, select: { number: true } });
+        let number = (last?.number ?? 100) + 1;
+        const orders = [];
+        for (const [hotelId, lines] of groups) {
+          const itemsTotal = lines.reduce((sum, row) => sum + row.item.price * row.quantity, 0);
+          const deliveryFee = platformDeliveryFee(
+            itemsTotal,
+            fulfillment,
+            lines[0]?.item.hotel.deliveryMode,
+            settings,
+          );
+          const total = itemsTotal + deliveryFee;
+          const order = await tx.order.create({
+            data: {
+              number,
+              hotelId,
+              customerId: session.id,
+              status: kitchen.status,
+              type: fulfillment,
+              source: orderSource,
+              address: fulfillment === "delivery" ? address : "",
+              dropoffLat: fulfillment === "delivery" ? dropoffLat : 0,
+              dropoffLng: fulfillment === "delivery" ? dropoffLng : 0,
+              tableCode: table && table.hotelId === hotelId ? table.token : "",
+              tableLabel: table && table.hotelId === hotelId ? table.label : "",
+              total,
+              deliveryFee,
+              paymentMethod: method,
+              paymentStatus: kitchen.paymentStatus,
+              paymentRef,
+              items: {
+                create: lines.map((row) => ({
+                  menuItemId: row.item.id,
+                  name: row.item.name,
+                  nameAm: row.item.nameAm || "",
+                  nameOm: row.item.nameOm || "",
+                  quantity: row.quantity,
+                  price: row.item.price,
+                })),
+              },
+              events: {
+                create: {
+                  event: "created",
+                  toStatus: "pending",
+                  actorId: session.id,
+                  actorRole: "customer",
+                  note: `${orderSource}:${fulfillment}:${method}`,
+                },
               },
             },
-          },
-          include: orderInclude,
-        });
-        orders.push(order);
-        number += 1;
-      }
-      await tx.cartItem.deleteMany({ where: { userId: session.id } });
-      return orders;
-    });
+            include: orderInclude,
+          });
+          orders.push(order);
+          number += 1;
+        }
+        await tx.cartItem.deleteMany({ where: { userId: session.id } });
+        return orders;
+      },
+      { maxWait: 15_000, timeout: 20_000 },
+    );
     // Kitchen is notified only after Chapa marks the payment paid.
     const amount = created.reduce((sum, order) => sum + order.total, 0);
     const checkoutUrl = await initializeChapa({

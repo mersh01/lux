@@ -97,37 +97,40 @@ export async function placeBotOrder(input: {
   const paymentRef = paymentRefForSource("bot");
   const origin = (input.origin || process.env.APP_URL || "http://localhost:3000").replace(/\/$/, "");
 
-  const order = await prisma.$transaction(async (tx) => {
-    const last = await tx.order.findFirst({ orderBy: { number: "desc" }, select: { number: true } });
-    const number = (last?.number ?? 100) + 1;
-    return tx.order.create({
-      data: {
-        number,
-        hotelId: input.hotelId,
-        customerId: input.customerId,
-        status: kitchen.status,
-        type: input.orderType,
-        source: "bot",
-        address,
-        total,
-        deliveryFee,
-        paymentMethod: "chapa",
-        paymentStatus: kitchen.paymentStatus,
-        paymentRef,
-        items: { create: lines },
-        events: {
-          create: {
-            event: "created",
-            toStatus: kitchen.status,
-            actorId: input.customerId,
-            actorRole: "customer",
-            note: `bot:${input.orderType}:chapa`,
+  const order = await prisma.$transaction(
+    async (tx) => {
+      const last = await tx.order.findFirst({ orderBy: { number: "desc" }, select: { number: true } });
+      const number = (last?.number ?? 100) + 1;
+      return tx.order.create({
+        data: {
+          number,
+          hotelId: input.hotelId,
+          customerId: input.customerId,
+          status: kitchen.status,
+          type: input.orderType,
+          source: "bot",
+          address,
+          total,
+          deliveryFee,
+          paymentMethod: "chapa",
+          paymentStatus: kitchen.paymentStatus,
+          paymentRef,
+          items: { create: lines },
+          events: {
+            create: {
+              event: "created",
+              toStatus: kitchen.status,
+              actorId: input.customerId,
+              actorRole: "customer",
+              note: `bot:${input.orderType}:chapa`,
+            },
           },
         },
-      },
-      include: { items: true },
-    });
-  });
+        include: { items: true },
+      });
+    },
+    { maxWait: 15_000, timeout: 20_000 },
+  );
 
   if (input.orderType === "delivery") {
     await prisma.user.update({
