@@ -3,7 +3,15 @@ import { catchRoute, jsonError, PASSWORD_MIN, publicUser, requireSession } from 
 import { prisma } from "@/lib/prisma";
 import { ALL_ROLES, type Role } from "@/lib/types";
 import { isStaffRole } from "@/lib/staff";
-import { assertPerm, parsePermsBody, type PermAction } from "@/lib/permissions";
+import { parseFeatures, staffModulesForFeatures } from "@/lib/features";
+import {
+  assertPerm,
+  clampPermsToModules,
+  parsePerms,
+  parsePermsBody,
+  stringifyPerms,
+  type PermAction,
+} from "@/lib/permissions";
 import { hotelActor } from "@/lib/hotelActor";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -63,9 +71,27 @@ export async function PATCH(request: Request, ctx: Ctx) {
       if (admins <= 1) return jsonError("users.lastAdmin", 400);
     }
     const staffRole = isStaffRole(body.staffRole) ? body.staffRole : undefined;
-    const permissions = parsePermsBody(body.permissions, staffRole ?? existing.staffRole);
+    let permissions = parsePermsBody(body.permissions, staffRole ?? existing.staffRole);
     const nextRole =
       staffRole === "rider" && session.role !== "admin" ? "delivery" : body.role ? body.role : undefined;
+    const venueHotelId =
+      session.role === "admin"
+        ? body.hotelId !== undefined
+          ? body.hotelId
+          : existing.hotelId
+        : existing.hotelId;
+    if (permissions !== undefined && venueHotelId) {
+      const hotel = await prisma.hotel.findUnique({
+        where: { id: venueHotelId },
+        select: { enabledFeatures: true },
+      });
+      if (hotel) {
+        const allowed = staffModulesForFeatures(parseFeatures(hotel.enabledFeatures));
+        permissions = stringifyPerms(
+          clampPermsToModules(parsePerms(permissions, staffRole ?? existing.staffRole), allowed),
+        );
+      }
+    }
     const user = await prisma.user.update({
       where: { id },
       data: {

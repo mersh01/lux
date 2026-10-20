@@ -1,9 +1,8 @@
 /**
  * Feature Toggle System
  *
- * Controls which modules are available per restaurant/hotel.
- * Admin sets available features at the platform level;
- * owners can further disable features they don't need.
+ * Admin sets which modules each venue sees in its sidebar.
+ * Owners cannot re-enable modules; staff permissions are limited to that set.
  */
 
 export const ALL_FEATURES = [
@@ -139,7 +138,30 @@ export function pathRequiresFeature(href: string): Feature | null {
   if (path === "/hotel/inventory") return "inventory";
   if (path === "/hotel/reviews") return "reviews";
   if (path === "/hotel/waiter") return "waiter";
+  if (path === "/hotel/promotions") return "promotions";
   return null;
+}
+
+/** Staff permission modules that map to a venue feature (dashboard is always available). */
+export const FEATURE_TO_MODULE: Partial<Record<Feature, string>> = {
+  menu: "menu",
+  orders: "orders",
+  kitchen: "kitchen",
+  rooms: "rooms",
+  tables: "tables",
+  staff: "staff",
+  inventory: "inventory",
+  waiter: "waiter",
+};
+
+/** Modules an owner may grant staff, based on admin-enabled features. */
+export function staffModulesForFeatures(features: Feature[]): string[] {
+  const modules = new Set<string>(["dashboard"]);
+  for (const feature of features) {
+    const module = FEATURE_TO_MODULE[feature];
+    if (module) modules.add(module);
+  }
+  return [...modules];
 }
 
 /** Customer list visibility: platform verticals ∩ venue kind/features. */

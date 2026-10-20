@@ -237,7 +237,10 @@ export interface DiningTable {
   label: string;
   token: string;
   active: boolean;
+  /** Relative path e.g. /q/token */
   qrPath: string;
+  /** Absolute public URL for printing (uses APP_URL, not the current preview host). */
+  qrUrl?: string;
 }
 
 export interface Room {

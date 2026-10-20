@@ -3,8 +3,27 @@ import { catchRoute, jsonError, PASSWORD_MIN, publicUser, requireSession } from 
 import { prisma } from "@/lib/prisma";
 import { ALL_ROLES, type Role } from "@/lib/types";
 import { isStaffRole } from "@/lib/staff";
-import { assertPerm, defaultsForJob, parsePermsBody, stringifyPerms } from "@/lib/permissions";
+import { parseFeatures, staffModulesForFeatures } from "@/lib/features";
+import {
+  assertPerm,
+  clampPermsToModules,
+  defaultsForJob,
+  parsePerms,
+  parsePermsBody,
+  stringifyPerms,
+} from "@/lib/permissions";
 import { hotelActor } from "@/lib/hotelActor";
+
+async function clampStaffPermissions(hotelId: string | null, staffRole: string, permissionsJson: string) {
+  if (!hotelId) return permissionsJson;
+  const hotel = await prisma.hotel.findUnique({
+    where: { id: hotelId },
+    select: { enabledFeatures: true },
+  });
+  if (!hotel) return permissionsJson;
+  const allowed = staffModulesForFeatures(parseFeatures(hotel.enabledFeatures));
+  return stringifyPerms(clampPermsToModules(parsePerms(permissionsJson, staffRole), allowed));
+}
 
 export async function GET() {
   try {
@@ -45,7 +64,7 @@ export async function POST(request: Request) {
       return jsonError(`Name, email, and a password of ${PASSWORD_MIN}+ characters are required`, 400);
     }
     const staffRole = isStaffRole(body.staffRole) ? body.staffRole : "general";
-    const permissions =
+    let permissions =
       parsePermsBody(body.permissions, staffRole) ?? stringifyPerms(defaultsForJob(staffRole));
     let role: Role = body.role && ALL_ROLES.includes(body.role) ? body.role : "hotel_staff";
     let hotelId = body.hotelId ?? session.hotelId ?? null;
@@ -54,6 +73,9 @@ export async function POST(request: Request) {
       assertPerm(actor, "staff", "create");
       hotelId = actor.assignedHotelId;
       role = staffRole === "rider" ? "delivery" : "hotel_staff";
+    }
+    if (role === "hotel_staff" || staffRole === "rider") {
+      permissions = await clampStaffPermissions(hotelId, staffRole, permissions);
     }
     if (session.role === "admin" && (role === "hotel_staff" || staffRole === "rider")) {
       return jsonError("Restaurant staff are created by the restaurant owner", 403);

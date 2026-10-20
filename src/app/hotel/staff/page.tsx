@@ -10,7 +10,16 @@ import { Field, SelectField } from "@/components/ui/Fields";
 import { Modal } from "@/components/ui/Modal";
 import { api } from "@/lib/api";
 import { errorText } from "@/lib/errorText";
-import { defaultsForJob, hasPerm, parsePerms, stringifyPerms, type StaffPerms } from "@/lib/permissions";
+import { staffModulesForFeatures, type Feature } from "@/lib/features";
+import {
+  clampPermsToModules,
+  defaultsForJobInModules,
+  hasPerm,
+  parsePerms,
+  stringifyPerms,
+  type HotelModule,
+  type StaffPerms,
+} from "@/lib/permissions";
 import { isStaffRole, type StaffRole } from "@/lib/staffRole";
 import { useApp, useQuery } from "@/lib/store";
 import type { User } from "@/lib/types";
@@ -18,10 +27,19 @@ import { useDataTable } from "@/lib/useDataTable";
 
 const JOBS: StaffRole[] = ["manager", "chef", "waiter", "cashier", "rider", "general"];
 
+function useStaffModules() {
+  const { data } = useQuery<{ enabledFeatures: Feature[] }>("/api/hotels/features");
+  return useMemo(() => {
+    const features = data?.enabledFeatures ?? [];
+    return staffModulesForFeatures(features) as HotelModule[];
+  }, [data?.enabledFeatures]);
+}
+
 export default function HotelStaffPage() {
   const { user, t } = useApp();
   const allowed = Boolean(user && hasPerm(user, "staff", "read"));
   const { data: staff, reload } = useQuery<User[]>(allowed ? "/api/users" : null);
+  const modules = useStaffModules();
   const canCreate = Boolean(user && hasPerm(user, "staff", "create"));
   const canUpdate = Boolean(user && hasPerm(user, "staff", "update"));
   const canDelete = Boolean(user && hasPerm(user, "staff", "delete"));
@@ -97,7 +115,13 @@ export default function HotelStaffPage() {
 
       {canCreate ? (
         <Modal open={showAdd} title={t("staff.create")} wide onClose={() => setShowAdd(false)}>
-          <CreateStaffForm onCreated={async () => { setShowAdd(false); await reload(); }} />
+          <CreateStaffForm
+            modules={modules}
+            onCreated={async () => {
+              setShowAdd(false);
+              await reload();
+            }}
+          />
         </Modal>
       ) : null}
       {rowError ? <p className="mb-3 text-sm text-badge">{rowError}</p> : null}
@@ -151,6 +175,7 @@ export default function HotelStaffPage() {
           person.role === "hotel_owner" || !canUpdate ? null : (
             <StaffEditForm
               person={person}
+              modules={modules}
               onSaved={async () => {
                 setEditingId(null);
                 await reload();
@@ -167,8 +192,8 @@ export default function HotelStaffPage() {
             start={table.start}
             end={table.end}
             onPage={table.setPage}
-          pageSize={table.pageSize}
-          onPageSize={table.setPageSize}
+            pageSize={table.pageSize}
+            onPageSize={table.setPageSize}
           />
         }
       />
@@ -176,11 +201,21 @@ export default function HotelStaffPage() {
   );
 }
 
-function CreateStaffForm({ onCreated }: { onCreated: () => Promise<unknown> }) {
+function CreateStaffForm({
+  modules,
+  onCreated,
+}: {
+  modules: HotelModule[];
+  onCreated: () => Promise<unknown>;
+}) {
   const { t } = useApp();
   const [job, setJob] = useState<StaffRole>("general");
-  const [perms, setPerms] = useState<StaffPerms>(() => defaultsForJob("general"));
+  const [perms, setPerms] = useState<StaffPerms>(() => defaultsForJobInModules("general", modules));
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setPerms((prev) => clampPermsToModules(prev, modules));
+  }, [modules]);
 
   return (
     <>
@@ -202,12 +237,12 @@ function CreateStaffForm({ onCreated }: { onCreated: () => Promise<unknown> }) {
                 phone: String(form.get("phone")),
                 role: "hotel_staff",
                 staffRole: job,
-                permissions: perms,
+                permissions: clampPermsToModules(perms, modules),
               }),
             });
             formEl.reset();
             setJob("general");
-            setPerms(defaultsForJob("general"));
+            setPerms(defaultsForJobInModules("general", modules));
             await onCreated();
           } catch (err) {
             setError(errorText(err, t));
@@ -226,7 +261,7 @@ function CreateStaffForm({ onCreated }: { onCreated: () => Promise<unknown> }) {
             const next = event.target.value;
             if (!isStaffRole(next)) return;
             setJob(next);
-            setPerms(defaultsForJob(next));
+            setPerms(defaultsForJobInModules(next, modules));
           }}
         >
           {JOBS.map((jobOption) => (
@@ -236,7 +271,7 @@ function CreateStaffForm({ onCreated }: { onCreated: () => Promise<unknown> }) {
           ))}
         </SelectField>
         <div className="md:col-span-2">
-          <PermMatrix value={perms} onChange={setPerms} />
+          <PermMatrix value={perms} onChange={setPerms} modules={modules} />
         </div>
         {error ? <p className="text-sm text-badge md:col-span-2">{error}</p> : null}
         <Button className="md:col-span-2">{t("staff.create")}</Button>
@@ -247,26 +282,30 @@ function CreateStaffForm({ onCreated }: { onCreated: () => Promise<unknown> }) {
 
 function StaffEditForm({
   person,
+  modules,
   onSaved,
   onError,
 }: {
   person: User;
+  modules: HotelModule[];
   onSaved: () => Promise<unknown>;
   onError: (message: string | null) => void;
 }) {
   const { t } = useApp();
   const initialJob = isStaffRole(person.staffRole) ? person.staffRole : "general";
   const [job, setJob] = useState<StaffRole>(initialJob);
-  const [perms, setPerms] = useState<StaffPerms>(() => parsePerms(person.permissions, person.staffRole));
+  const [perms, setPerms] = useState<StaffPerms>(() =>
+    clampPermsToModules(parsePerms(person.permissions, person.staffRole), modules),
+  );
 
   useEffect(() => {
     setJob(isStaffRole(person.staffRole) ? person.staffRole : "general");
-    setPerms(parsePerms(person.permissions, person.staffRole));
-  }, [person.id, person.permissions, person.staffRole]);
+    setPerms(clampPermsToModules(parsePerms(person.permissions, person.staffRole), modules));
+  }, [person.id, person.permissions, person.staffRole, modules]);
 
   const saved = useMemo(
-    () => stringifyPerms(parsePerms(person.permissions, person.staffRole)),
-    [person.permissions, person.staffRole],
+    () => stringifyPerms(clampPermsToModules(parsePerms(person.permissions, person.staffRole), modules)),
+    [person.permissions, person.staffRole, modules],
   );
   const dirty = stringifyPerms(perms) !== saved || job !== initialJob;
 
@@ -281,7 +320,7 @@ function StaffEditForm({
             method: "PATCH",
             body: JSON.stringify({
               staffRole: job,
-              permissions: perms,
+              permissions: clampPermsToModules(perms, modules),
             }),
           });
           await onSaved();
@@ -298,7 +337,7 @@ function StaffEditForm({
           const next = event.target.value;
           if (!isStaffRole(next)) return;
           setJob(next);
-          setPerms(defaultsForJob(next));
+          setPerms(defaultsForJobInModules(next, modules));
         }}
       >
         {JOBS.map((jobOption) => (
@@ -308,7 +347,7 @@ function StaffEditForm({
         ))}
       </SelectField>
       <p className="text-sm text-muted">{t("perm.hint")}</p>
-      <PermMatrix value={perms} onChange={setPerms} />
+      <PermMatrix value={perms} onChange={setPerms} modules={modules} />
       <Button disabled={!dirty}>{t("staff.save")}</Button>
     </form>
   );

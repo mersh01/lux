@@ -61,6 +61,8 @@ export async function GET(request: Request) {
           if (hotelIdParam) return true;
           return visibleInCity(viewer, row.hotel);
         })
+        // Dish-linked promos first so menu offers are not buried behind restaurant-wide ones.
+        .sort((a, b) => Number(Boolean(b.menuItemId)) - Number(Boolean(a.menuItemId)))
         .map(promoDto),
     );
   } catch (error) {

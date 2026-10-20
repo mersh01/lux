@@ -41,7 +41,8 @@ class _HomeScreenState extends State<HomeScreen> {
       case 'dine-in':
         return hotels.where((h) => h.acceptsDineIn && !h.comingSoon).toList();
       default:
-        return hotels.where((h) => h.kind != 'hotel').toList();
+        // No filter: restaurants and hotels share one nearby list.
+        return hotels;
     }
   }
 
@@ -107,9 +108,6 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
     final hotels = _filtered(state.hotels);
-    final stays = state.hotels
-        .where((h) => h.kind == 'hotel' || h.kind == 'both')
-        .toList();
     final q = _search.text.trim().toLowerCase();
     final popular = q.isEmpty
         ? state.popular
@@ -159,32 +157,32 @@ class _HomeScreenState extends State<HomeScreen> {
                 _CatChip(
                   label: state.t('home.restaurants'),
                   icon: Icons.restaurant,
-                  selected: _view == 'restaurants' || _view == 'home',
-                  onTap: () => setState(() => _view = 'restaurants'),
+                  selected: _view == 'restaurants',
+                  onTap: () => setState(() => _view = _view == 'restaurants' ? 'home' : 'restaurants'),
                 ),
                 _CatChip(
                   label: state.t('home.hotels'),
                   icon: Icons.hotel,
                   selected: _view == 'hotels',
-                  onTap: () => setState(() => _view = 'hotels'),
+                  onTap: () => setState(() => _view = _view == 'hotels' ? 'home' : 'hotels'),
                 ),
                 _CatChip(
                   label: state.t('home.delivery'),
                   icon: Icons.delivery_dining,
                   selected: _view == 'delivery',
-                  onTap: () => setState(() => _view = 'delivery'),
+                  onTap: () => setState(() => _view = _view == 'delivery' ? 'home' : 'delivery'),
                 ),
                 _CatChip(
                   label: state.t('home.pickup'),
                   icon: Icons.shopping_bag_outlined,
                   selected: _view == 'pickup',
-                  onTap: () => setState(() => _view = 'pickup'),
+                  onTap: () => setState(() => _view = _view == 'pickup' ? 'home' : 'pickup'),
                 ),
                 _CatChip(
                   label: state.t('home.dineIn'),
                   icon: Icons.coffee_outlined,
                   selected: _view == 'dine-in',
-                  onTap: () => setState(() => _view = 'dine-in'),
+                  onTap: () => setState(() => _view = _view == 'dine-in' ? 'home' : 'dine-in'),
                 ),
               ],
             ),
@@ -343,41 +341,7 @@ class _HomeScreenState extends State<HomeScreen> {
               },
             ),
           ),
-        if (_view == 'home' && stays.isNotEmpty) ...[
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            sliver: SliverToBoxAdapter(
-              child: SectionHeader(state.t('home.popularHotels')),
-            ),
-          ),
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 100),
-            sliver: SliverList.separated(
-              itemCount: stays.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 16),
-              itemBuilder: (context, i) {
-                final hotel = stays[i];
-                return RestaurantCard(
-                  name: hotel.name,
-                  description: hotel.description,
-                  imageUrl: hotel.image,
-                  address: hotel.address,
-                  rating: hotel.rating,
-                  comingSoon: hotel.comingSoon,
-                  kindLabel: state.t('home.hotels'),
-                  onOpen: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => RestaurantScreen(hotel: hotel),
-                      ),
-                    );
-                  },
-                );
-              },
-            ),
-          ),
-        ] else
-          const SliverToBoxAdapter(child: SizedBox(height: 100)),
+        const SliverToBoxAdapter(child: SizedBox(height: 100)),
         ],
       ),
     );

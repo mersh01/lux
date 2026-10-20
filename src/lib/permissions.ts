@@ -175,3 +175,17 @@ export function togglePerm(perms: StaffPerms, module: HotelModule, action: PermA
   else if (action !== "read" && !on) next = unique(["read", ...next]);
   return { ...perms, [module]: unique(next) };
 }
+
+/** Drop modules the venue is not allowed to use (admin feature toggles). */
+export function clampPermsToModules(perms: StaffPerms, allowed: readonly string[]): StaffPerms {
+  const allow = new Set(allowed);
+  const next = emptyPerms();
+  for (const module of HOTEL_MODULES) {
+    next[module] = allow.has(module) ? perms[module] : [];
+  }
+  return next;
+}
+
+export function defaultsForJobInModules(job: StaffRole, allowed: readonly string[]): StaffPerms {
+  return clampPermsToModules(defaultsForJob(job), allowed);
+}

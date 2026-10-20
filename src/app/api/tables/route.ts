@@ -3,16 +3,19 @@ import { catchRoute, jsonError, requireSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { hotelActor } from "@/lib/hotelActor";
 import { assertPerm } from "@/lib/permissions";
+import { publicTableQrUrl } from "@/lib/publicUrl";
 import type { DiningTable } from "@/lib/types";
 
 function tableDto(row: { id: string; hotelId: string; label: string; token: string; active: boolean }): DiningTable {
+  const qrPath = `/q/${row.token}`;
   return {
     id: row.id,
     hotelId: row.hotelId,
     label: row.label,
     token: row.token,
     active: row.active,
-    qrPath: `/q/${row.token}`,
+    qrPath,
+    qrUrl: publicTableQrUrl(qrPath),
   };
 }
 

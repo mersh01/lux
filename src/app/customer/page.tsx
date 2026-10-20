@@ -121,15 +121,6 @@ function CustomerHomeInner() {
     return list;
   }, [hotels, view, restaurantsOn, hotelsOn]);
 
-  const stays = useMemo(
-    () => (hotelsOn ? (hotels ?? []).filter((hotel) => venueOffersStay(hotel)) : []),
-    [hotels, hotelsOn],
-  );
-  const kitchens = useMemo(
-    () => (restaurantsOn ? (hotels ?? []).filter((hotel) => venueOffersFood(hotel)) : []),
-    [hotels, restaurantsOn],
-  );
-
   async function likeDish(item: MenuItem) {
     if (!item.liked && item.canLike === false) {
       toast(t("item.needOrderToLike"));
@@ -244,15 +235,13 @@ function CustomerHomeInner() {
         </section>
       ) : null}
 
-      {(listing || restaurantsOn) ? (
+      {(listing || restaurantsOn || hotelsOn) ? (
       <section className="mt-6 md:mt-10">
         <SectionHeader
           title={
             view === "hotels" || view === "rooms"
               ? t("home.popularHotels")
-              : listing
-                ? t("home.nearby")
-                : t("home.nearby")
+              : t("home.nearby")
           }
         />
         <SortBar sort={sort} dir={dir} onSort={setSort} onDir={() => setDir((value) => (value === "desc" ? "asc" : "desc"))} />
@@ -264,34 +253,16 @@ function CustomerHomeInner() {
           </div>
           ) : !coords ? (
           <LocationGate />
-        ) : !(listing ? filteredHotels : kitchens).length ? (
+        ) : !filteredHotels.length ? (
           <EmptyState title={t("home.noHotels")} body={t("home.noHotelsBody")} />
         ) : (
           <div className="mt-4 grid gap-4 md:grid-cols-2">
-            {(listing ? filteredHotels : kitchens).map((hotel) => (
+            {filteredHotels.map((hotel) => (
               <RestaurantCard key={hotel.id} hotel={hotel} />
             ))}
           </div>
         )}
       </section>
-      ) : null}
-
-      {!listing && hotelsOn && stays.length > 0 ? (
-        <section className="mt-6 md:mt-10">
-          <SectionHeader
-            title={t("home.popularHotels")}
-            action={
-              <Link href="/customer?view=hotels" className="text-sm font-medium text-primary">
-                {t("home.seeAll")}
-              </Link>
-            }
-          />
-          <div className="grid gap-4 md:grid-cols-2">
-            {stays.map((hotel) => (
-              <RestaurantCard key={hotel.id} hotel={hotel} />
-            ))}
-          </div>
-        </section>
       ) : null}
     </>
   );

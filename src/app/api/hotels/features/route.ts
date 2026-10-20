@@ -62,8 +62,11 @@ export async function PATCH(request: Request) {
 
     const data: Record<string, unknown> = {};
 
+    // Sidebar / module list is admin-only. Owners may still change assignment mode.
     if (body.enabledFeatures) {
-      // Validate all features
+      if (session.role !== "admin") {
+        return Response.json({ error: "features.adminOnly" }, { status: 403 });
+      }
       const valid = body.enabledFeatures.filter((f): f is Feature =>
         (ALL_FEATURES as readonly string[]).includes(f),
       );

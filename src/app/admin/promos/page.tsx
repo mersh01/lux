@@ -24,6 +24,14 @@ function toDatetimeLocal(value?: string, extraMs = 0) {
   return local.toISOString().slice(0, 16);
 }
 
+/** Browser parses datetime-local as local wall time; send real UTC ISO to the API. */
+function fromDatetimeLocal(value: FormDataEntryValue | null) {
+  const raw = String(value || "").trim();
+  if (!raw) return "";
+  const date = new Date(raw);
+  return Number.isNaN(date.getTime()) ? raw : date.toISOString();
+}
+
 function formatWhen(value: string) {
   if (!value) return "—";
   const date = new Date(value);
@@ -178,8 +186,8 @@ export default function AdminPromosPage() {
                   bodyAm: String(form.get("bodyAm")),
                   bodyOm: String(form.get("bodyOm")),
                   image,
-                  startsAt: String(form.get("startsAt")),
-                  endsAt: String(form.get("endsAt")),
+                  startsAt: fromDatetimeLocal(form.get("startsAt")),
+                  endsAt: fromDatetimeLocal(form.get("endsAt")),
                   active: form.get("active") === "on",
                 }),
               });
@@ -196,7 +204,7 @@ export default function AdminPromosPage() {
           <Field name="title" label={t("hotel.promoTitle")} required />
           <Field name="titleAm" label="Amharic title" />
           <Field name="titleOm" label="Afaan Oromoo title" />
-          <Field name="startsAt" type="datetime-local" label={t("promo.starts")} defaultValue={toDatetimeLocal()} required />
+          <Field name="startsAt" type="datetime-local" label={t("promo.starts")} defaultValue={toDatetimeLocal(undefined, -60_000)} required />
           <Field name="endsAt" type="datetime-local" label={t("promo.ends")} defaultValue={toDatetimeLocal(undefined, TWO_WEEKS)} required />
           <div className="md:col-span-2">
             <TextAreaField name="body" label={t("hotel.promoBody")} />
@@ -277,8 +285,8 @@ export default function AdminPromosPage() {
                     bodyAm: String(form.get("bodyAm")),
                     bodyOm: String(form.get("bodyOm")),
                     image: editImage,
-                    startsAt: String(form.get("startsAt")),
-                    endsAt: String(form.get("endsAt")),
+                    startsAt: fromDatetimeLocal(form.get("startsAt")),
+                    endsAt: fromDatetimeLocal(form.get("endsAt")),
                     active: form.get("active") === "on",
                   }),
                 });
@@ -290,6 +298,7 @@ export default function AdminPromosPage() {
             }}
           >
             <PromoMenuFields
+              key={`${promo.id}:${promo.hotelId}:${promo.menuItemId || ""}`}
               hotels={hotels ?? []}
               defaultHotelId={promo.hotelId}
               defaultMenuItemId={promo.menuItemId || ""}

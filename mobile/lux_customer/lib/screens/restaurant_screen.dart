@@ -7,7 +7,6 @@ import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/lux_widgets.dart';
 import '../widgets/star_rating.dart';
-import '../widgets/write_review_sheet.dart';
 import 'login_screen.dart';
 
 class RestaurantScreen extends StatefulWidget {
@@ -115,13 +114,6 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
     }
   }
 
-  Future<void> _writeReview() async {
-    if (!await _ensureSignedIn()) return;
-    if (!mounted) return;
-    final next = await showWriteReviewSheet(context, hotel: _hotel);
-    if (next != null && mounted) setState(() => _hotel = next);
-  }
-
   Future<void> _add(MenuItem item) async {
     try {
       await context.read<AppState>().addToCart(item);
@@ -204,27 +196,34 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
                       ],
                     ),
                   ],
-                  const SizedBox(height: 14),
-                  Text(
-                    state.t('reviews.yourRating'),
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: LuxColors.muted,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 10),
                   Row(
                     children: [
                       StarRating(
-                        value: mine > 0 ? mine : 0,
+                        value: mine > 0 ? mine : avg,
+                        size: 18,
                         onRate: _ratingBusy ? null : _rate,
                       ),
+                      const SizedBox(width: 6),
+                      if (count > 0)
+                        Text(
+                          '${avg.toStringAsFixed(1)} (${state.t('reviews.count', {'n': '$count'})})',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            color: LuxColors.muted,
+                            fontSize: 13,
+                          ),
+                        )
+                      else
+                        Text(
+                          state.t('reviews.ratePrompt'),
+                          style: TextStyle(color: LuxColors.muted, fontSize: 13),
+                        ),
                       if (_ratingBusy) ...[
-                        const SizedBox(width: 10),
+                        const SizedBox(width: 8),
                         SizedBox(
-                          width: 16,
-                          height: 16,
+                          width: 14,
+                          height: 14,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
                             color: LuxColors.primary,
@@ -232,19 +231,6 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
                         ),
                       ],
                     ],
-                  ),
-                  if (count > 0) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      '${avg.toStringAsFixed(1)} · ${state.t('reviews.count', {'n': '$count'})}',
-                      style: TextStyle(color: LuxColors.muted, fontSize: 13),
-                    ),
-                  ],
-                  const SizedBox(height: 12),
-                  OutlinedButton.icon(
-                    onPressed: _writeReview,
-                    icon: const Icon(Icons.rate_review_outlined, size: 18),
-                    label: Text(state.t('reviews.write')),
                   ),
                 ],
               ),
