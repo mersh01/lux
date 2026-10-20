@@ -1,4 +1,3 @@
-import { randomUUID } from "crypto";
 import { catchRoute, jsonError, requireSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { hotelIdFor, orderDto, orderInclude } from "@/lib/serializers";
@@ -20,6 +19,7 @@ import {
   initializeChapa,
   orderKitchenStatus,
 } from "@/lib/payment";
+import { channelFromOrderSource, chapaReturnUrl, paymentRefForSource } from "@/lib/chapaReturn";
 import { hotelAcceptsChannel, resolveOrderSource } from "@/lib/orderChannels";
 
 export async function GET(request: Request) {
@@ -179,7 +179,7 @@ export async function POST(request: Request) {
     const dropoffLat = Number(body.lat) || user?.lat || 0;
     const dropoffLng = Number(body.lng) || user?.lng || 0;
     const kitchen = orderKitchenStatus(method);
-    const paymentRef = orderSource === "app" ? `lux-app-${randomUUID()}` : `lux-${randomUUID()}`;
+    const paymentRef = paymentRefForSource(orderSource);
     const created = await prisma.$transaction(async (tx) => {
       const last = await tx.order.findFirst({ orderBy: { number: "desc" }, select: { number: true } });
       let number = (last?.number ?? 100) + 1;
@@ -247,10 +247,7 @@ export async function POST(request: Request) {
       firstName: user.name.split(" ")[0] || "Guest",
       phone: user.phone || undefined,
       txRef: paymentRef,
-      returnUrl:
-        orderSource === "app"
-          ? `${appOrigin(request)}/api/payments/return/app?pay=${encodeURIComponent(paymentRef)}`
-          : `${appOrigin(request)}/api/payments/return?pay=${encodeURIComponent(paymentRef)}`,
+      returnUrl: chapaReturnUrl(appOrigin(request), channelFromOrderSource(orderSource), paymentRef),
       callbackUrl: `${appOrigin(request)}/api/payments/webhook`,
       paymentOptions: chapaPaymentOptions(method),
     });

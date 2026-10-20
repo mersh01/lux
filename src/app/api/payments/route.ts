@@ -1,4 +1,5 @@
 import { catchRoute, jsonError, requireSession } from "@/lib/auth";
+import { channelFromOrderSource, chapaReturnUrl } from "@/lib/chapaReturn";
 import { fulfillPaidOrders, markDigitalPaymentFailed } from "@/lib/fulfillPayment";
 import {
   allowSimulatedPay,
@@ -76,11 +77,11 @@ export async function POST(request: Request) {
       email: user.email,
       firstName: user.name.split(" ")[0] || "Guest",
       txRef: paymentRef,
-      returnUrl: paymentRef.startsWith("lux-app-")
-        ? `${appOrigin(request)}/api/payments/return/app?pay=${encodeURIComponent(paymentRef)}`
-        : paymentRef.startsWith("lux-tg-")
-          ? `${appOrigin(request)}/api/payments/return/telegram?pay=${encodeURIComponent(paymentRef)}`
-          : `${appOrigin(request)}/api/payments/return?pay=${encodeURIComponent(paymentRef)}`,
+      returnUrl: chapaReturnUrl(
+        appOrigin(request),
+        channelFromOrderSource(orders[0].source),
+        paymentRef,
+      ),
       callbackUrl: `${appOrigin(request)}/api/payments/webhook`,
       paymentOptions: chapaPaymentOptions(method),
     });

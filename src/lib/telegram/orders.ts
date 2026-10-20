@@ -1,8 +1,7 @@
-import { randomUUID } from "crypto";
 import { prisma } from "@/lib/prisma";
+import { channelFromOrderSource, chapaReturnUrl, paymentRefForSource } from "@/lib/chapaReturn";
 import {
   allowSimulatedPay,
-  appOrigin,
   digitalAvailable,
   initializeChapa,
   orderKitchenStatus,
@@ -95,7 +94,7 @@ export async function placeBotOrder(input: {
   const total = itemsTotal + deliveryFee;
   const address = input.orderType === "delivery" ? input.address.trim() : "";
   const kitchen = orderKitchenStatus("chapa");
-  const paymentRef = `lux-tg-${randomUUID()}`;
+  const paymentRef = paymentRefForSource("bot");
   const origin = (input.origin || process.env.APP_URL || "http://localhost:3000").replace(/\/$/, "");
 
   const order = await prisma.$transaction(async (tx) => {
@@ -157,7 +156,7 @@ export async function placeBotOrder(input: {
     firstName: user.name.split(" ")[0] || "Guest",
     phone: user.phone || undefined,
     txRef: paymentRef,
-    returnUrl: `${origin}/api/payments/return/telegram?pay=${encodeURIComponent(paymentRef)}`,
+    returnUrl: chapaReturnUrl(origin, "bot", paymentRef),
     callbackUrl: `${origin}/api/payments/webhook`,
   });
 
@@ -202,7 +201,7 @@ export async function recreateCheckoutUrl(input: {
     firstName: user.name.split(" ")[0] || "Guest",
     phone: user.phone || undefined,
     txRef: order.paymentRef,
-    returnUrl: `${origin}/api/payments/return/telegram?pay=${encodeURIComponent(order.paymentRef)}`,
+    returnUrl: chapaReturnUrl(origin, channelFromOrderSource(order.source), order.paymentRef),
     callbackUrl: `${origin}/api/payments/webhook`,
   });
 }
