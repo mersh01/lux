@@ -233,10 +233,8 @@ function profileHref(role?: Role) {
 }
 
 function guestBrowseNav(t: (key: MsgKey) => string): NavItem[] {
-  return [
-    { href: "/customer", label: t("nav.home"), icon: Home, mobile: true },
-    { href: "/customer/reviews", label: t("nav.reviews"), icon: Star, mobile: true },
-  ];
+  // Only reviews is public without an account (direct URL / deep link).
+  return [{ href: "/customer/reviews", label: t("nav.reviews"), icon: Star, mobile: true }];
 }
 
 function loginHref(path?: string | null) {
@@ -477,14 +475,9 @@ function AppShellFrame({
   );
 }
 
-/** Public browse paths — same customer chrome, no account required. */
+/** Public browse paths — no account required (reviews only; other pages need login). */
 function isCustomerBrowsePath(pathname: string) {
-  return (
-    pathname === "/customer" ||
-    pathname.startsWith("/customer/reviews") ||
-    pathname.startsWith("/customer/restaurants") ||
-    pathname.startsWith("/customer/items")
-  );
+  return pathname === "/customer/reviews" || pathname.startsWith("/customer/reviews/");
 }
 
 export function Guard({

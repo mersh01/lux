@@ -40,9 +40,18 @@ class AppState extends ChangeNotifier {
       final saved = prefs.getString(_tokenKey);
       if (saved != null && saved.isNotEmpty) {
         _api.token = saved;
-        await refreshMe();
+        try {
+          await refreshMe();
+        } catch (_) {
+          // Stale token / offline — show login gate.
+          await _persistToken(null);
+          me = MeState(cart: List.of(_localCart), cartTotal: cartTotal);
+        }
       }
-      await Future.wait([loadHotels(), loadPopular()]);
+      // Main catalog only after a signed-in session.
+      if (me.user != null) {
+        await Future.wait([loadHotels(), loadPopular()]);
+      }
     } catch (e) {
       error = e.toString();
     } finally {
@@ -133,6 +142,7 @@ class AppState extends ChangeNotifier {
     }) as Map<String, dynamic>;
     _applyMe(data);
     notifyListeners();
+    await Future.wait([loadHotels(), loadPopular()]);
   }
 
   Future<void> register({
@@ -154,6 +164,7 @@ class AppState extends ChangeNotifier {
     }) as Map<String, dynamic>;
     _applyMe(data);
     notifyListeners();
+    await Future.wait([loadHotels(), loadPopular()]);
   }
 
   Future<void> logout() async {

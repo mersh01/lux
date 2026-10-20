@@ -3,9 +3,12 @@ import 'package:provider/provider.dart';
 
 import '../api/api_client.dart';
 import '../state/app_state.dart';
+import '../theme.dart';
 
 class RegisterScreen extends StatefulWidget {
-  const RegisterScreen({super.key});
+  const RegisterScreen({super.key, this.asRoot = false});
+
+  final bool asRoot;
 
   @override
   State<RegisterScreen> createState() => _RegisterScreenState();
@@ -56,6 +59,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: LuxColors.bg,
       appBar: AppBar(title: const Text('Create account')),
       body: ListView(
         padding: const EdgeInsets.all(24),
@@ -96,7 +100,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
           ),
           if (_error != null) ...[
             const SizedBox(height: 12),
-            Text(_error!, style: const TextStyle(color: Colors.red)),
+            Text(_error!, style: const TextStyle(color: LuxColors.badge)),
           ],
           const SizedBox(height: 24),
           FilledButton(

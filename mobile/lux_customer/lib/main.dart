@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'config.dart';
+import 'screens/login_screen.dart';
 import 'screens/shell.dart';
 import 'state/app_state.dart';
 import 'theme.dart';
@@ -60,14 +61,18 @@ class _Boot extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final loading = context.watch<AppState>().loading;
-    if (loading) {
+    final state = context.watch<AppState>();
+    if (state.loading) {
       return const Scaffold(
         backgroundColor: LuxColors.bg,
         body: Center(
           child: CircularProgressIndicator(color: LuxColors.primary),
         ),
       );
+    }
+    // Gate: sign in first, then full app (all tabs).
+    if (!state.signedIn) {
+      return const LoginScreen(asRoot: true);
     }
     return const AppShell();
   }
