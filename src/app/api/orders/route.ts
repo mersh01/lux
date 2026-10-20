@@ -132,52 +132,32 @@ export async function POST(request: Request) {
           .filter((row) => row.menuItemId && row.quantity > 0)
       : [];
 
-    type CartRow = {
-      menuItemId: string;
-      quantity: number;
-      item: {
-        id: string;
-        hotelId: string;
-        name: string;
-        nameAm: string | null;
-        nameOm: string | null;
-        price: number;
-        hotel: {
-          id: string;
-          comingSoon: boolean;
-          deliveryMode: string | null;
-          lat: number | null;
-          lng: number | null;
-          address: string | null;
-          orderChannels: string | null;
-          [key: string]: unknown;
-        };
-      };
-    };
+    const serverCart = await prisma.cartItem.findMany({
+      where: { userId: session.id },
+      include: cartInclude,
+    });
 
-    let cart: CartRow[];
+    // App sends local cart lines; web keeps using the server cart table.
+    let cart = serverCart;
     if (bodyLines.length > 0) {
       const menuItems = await prisma.menuItem.findMany({
         where: { id: { in: [...new Set(bodyLines.map((row) => row.menuItemId))] } },
         include: cartInclude.item.include,
       });
       const byId = new Map(menuItems.map((item) => [item.id, item]));
-      cart = [];
+      const fromBody: typeof serverCart = [];
       for (const row of bodyLines) {
         const item = byId.get(row.menuItemId);
         if (!item) continue;
-        cart.push({ menuItemId: item.id, quantity: row.quantity, item });
+        fromBody.push({
+          id: `local-${item.id}`,
+          userId: session.id,
+          menuItemId: item.id,
+          quantity: row.quantity,
+          item,
+        });
       }
-    } else {
-      const serverCart = await prisma.cartItem.findMany({
-        where: { userId: session.id },
-        include: cartInclude,
-      });
-      cart = serverCart.map((row) => ({
-        menuItemId: row.menuItemId,
-        quantity: row.quantity,
-        item: row.item,
-      }));
+      cart = fromBody;
     }
     if (cart.length === 0) return jsonError("Cart is empty", 400);
     if (cart.some((row) => row.item.hotel.comingSoon)) {
