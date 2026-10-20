@@ -181,7 +181,24 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
               child: Center(child: CircularProgressIndicator(color: LuxColors.primary)),
             )
           else if (_error != null)
-            SliverFillRemaining(child: Center(child: Text(_error!)))
+            SliverFillRemaining(
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(_error!, textAlign: TextAlign.center),
+                ),
+              ),
+            )
+          else if (shown.isEmpty)
+            const SliverFillRemaining(
+              hasScrollBody: false,
+              child: Center(
+                child: Text(
+                  'No menu items yet',
+                  style: TextStyle(color: LuxColors.muted),
+                ),
+              ),
+            )
           else
             SliverPadding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),

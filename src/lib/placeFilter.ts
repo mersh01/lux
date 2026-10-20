@@ -26,14 +26,16 @@ export function coordsFromUrl(url: string) {
 }
 
 export function livePlace(viewer: PlaceViewer | null, live?: { lat: number; lng: number } | null): PlaceViewer | null {
+  // Prefer live GPS from the request when present; otherwise keep the profile pin.
+  // Do not wipe coords — that hid every restaurant/menu for signed-in app users.
   if (live) return { ...(viewer ?? {}), lat: live.lat, lng: live.lng, address: "" };
-  if (viewer && cityRoles(viewer.role)) return { ...viewer, lat: null, lng: null, address: "" };
   return viewer;
 }
 
 export function visibleInCity(viewer: PlaceViewer | null, place: { lat?: number | null; lng?: number | null; address?: string | null }) {
   if (!viewer || !cityRoles(viewer.role)) return true;
-  if (!hasCoords(viewer)) return false;
+  // No location yet → allow browse (home / restaurant menu). City filter applies once a pin exists.
+  if (!hasCoords(viewer)) return true;
   return sameCity({ lat: viewer.lat, lng: viewer.lng, address: "" }, place);
 }
 
