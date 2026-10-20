@@ -11,13 +11,13 @@ Your app is already wired for this: Prisma uses `DATABASE_URL` (pooled) + `DIREC
 
 | Env var | Mode | Port | Notes |
 |---|---|---|---|
-| `DATABASE_URL` | Transaction pooler | **6543** | Append `?pgbouncer=true&connection_limit=1` |
+| `DATABASE_URL` | Transaction pooler | **6543** | Append `?pgbouncer=true&connection_limit=5&pool_timeout=20` |
 | `DIRECT_URL` | Session pooler or direct | **5432** | Used by `prisma db push` / migrate |
 
 Typical shapes (password URL-encoded if it has special characters):
 
 ```env
-DATABASE_URL="postgresql://postgres.PROJECT_REF:PASSWORD@aws-0-REGION.pooler.supabase.com:6543/postgres?pgbouncer=true&connection_limit=1"
+DATABASE_URL="postgresql://postgres.PROJECT_REF:PASSWORD@aws-0-REGION.pooler.supabase.com:6543/postgres?pgbouncer=true&connection_limit=5&pool_timeout=20"
 DIRECT_URL="postgresql://postgres.PROJECT_REF:PASSWORD@aws-0-REGION.pooler.supabase.com:5432/postgres"
 ```
 
