@@ -24,6 +24,7 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   int _index = 0;
   final _ordersKey = GlobalKey<OrdersScreenState>();
+  final _favoritesKey = GlobalKey<FavoritesScreenState>();
   StreamSubscription<Uri>? _linkSub;
 
   static const _tabIcons = [
@@ -97,7 +98,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       const HomeScreen(),
       const ReviewsScreen(),
       OrdersScreen(key: _ordersKey),
-      const FavoritesScreen(),
+      FavoritesScreen(key: _favoritesKey),
       const CartScreen(),
     ];
 
@@ -140,6 +141,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                       onTap: () {
                         setState(() => _index = i);
                         if (i == 2) _ordersKey.currentState?.reload();
+                        if (i == 3) _favoritesKey.currentState?.reload();
                       },
                     ),
                   ),

@@ -344,11 +344,11 @@ class AppState extends ChangeNotifier {
   }
 
   Future<List<MenuItem>> loadFavorites() async {
-    final data = await _api.get('/api/menu') as List<dynamic>;
+    final data =
+        await _api.get('/api/menu', query: {'liked': '1'}) as List<dynamic>;
     return data
         .whereType<Map<String, dynamic>>()
         .map(MenuItem.fromJson)
-        .where((m) => m.liked)
         .toList();
   }
 

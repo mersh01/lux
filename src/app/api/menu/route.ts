@@ -21,6 +21,38 @@ export async function GET(request: Request) {
       hotelId = await hotelIdFor(session.id, session.hotelId);
     }
     const popular = searchParams.get("popular") === "1";
+    const likedOnly = searchParams.get("liked") === "1";
+
+    // Favorites: return the signed-in user's liked dishes directly (skip city gate).
+    if (likedOnly) {
+      if (!session) return jsonError("Sign in required", 401);
+      const likes = await prisma.menuLike.findMany({
+        where: { userId: session.id },
+        orderBy: { createdAt: "desc" },
+        include: {
+          item: {
+            include: {
+              hotel: {
+                select: {
+                  name: true,
+                  nameAm: true,
+                  nameOm: true,
+                  lat: true,
+                  lng: true,
+                  address: true,
+                  comingSoon: true,
+                  kind: true,
+                },
+              },
+              _count: { select: { likes: true } },
+            },
+          },
+        },
+      });
+      const items = likes.map((row) => row.item).filter(Boolean);
+      return Response.json(items.map((item) => menuDto(item, true, true)));
+    }
+
     const items = await prisma.menuItem.findMany({
       where: hotelId ? { hotelId } : {},
       include: {
