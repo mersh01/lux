@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -9,6 +11,7 @@ class AppState extends ChangeNotifier {
 
   final ApiClient _api;
   static const _tokenKey = 'lux_token';
+  static const _cartKey = 'lux_local_cart';
 
   bool loading = true;
   String? error;
@@ -16,18 +19,23 @@ class AppState extends ChangeNotifier {
   List<Hotel> hotels = [];
   List<MenuItem> menu = [];
   List<MenuItem> popular = [];
+  List<CartLine> _localCart = [];
 
   ApiClient get api => _api;
   User? get user => me.user;
   bool get signedIn => me.user != null;
-  int get cartCount => me.cart.fold(0, (s, c) => s + c.quantity);
+  int get cartCount => _localCart.fold(0, (s, c) => s + c.quantity);
   int get activeOrders => me.activeOrderCount;
+  List<CartLine> get cart => List.unmodifiable(_localCart);
+  double get cartTotal =>
+      _localCart.fold<double>(0, (s, line) => s + line.lineTotal);
 
   Future<void> bootstrap() async {
     loading = true;
     error = null;
     notifyListeners();
     try {
+      await _loadLocalCart();
       final prefs = await SharedPreferences.getInstance();
       final saved = prefs.getString(_tokenKey);
       if (saved != null && saved.isNotEmpty) {
@@ -54,12 +62,54 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  Future<void> _loadLocalCart() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_cartKey);
+    if (raw == null || raw.isEmpty) {
+      _localCart = [];
+      _syncMeCart();
+      return;
+    }
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is List) {
+        _localCart = decoded
+            .whereType<Map<String, dynamic>>()
+            .map(CartLine.fromJson)
+            .where((l) => l.menuItemId.isNotEmpty && l.quantity > 0)
+            .toList();
+      } else {
+        _localCart = [];
+      }
+    } catch (_) {
+      _localCart = [];
+    }
+    _syncMeCart();
+  }
+
+  Future<void> _saveLocalCart() async {
+    final prefs = await SharedPreferences.getInstance();
+    final payload = jsonEncode(_localCart.map((l) => l.toJson()).toList());
+    await prefs.setString(_cartKey, payload);
+  }
+
+  void _syncMeCart() {
+    me = MeState(
+      user: me.user,
+      cart: List.of(_localCart),
+      cartTotal: cartTotal,
+      activeOrderCount: me.activeOrderCount,
+      token: me.token,
+    );
+  }
+
   void _applyMe(Map<String, dynamic> json) {
     final next = MeState.fromJson(json);
+    // Keep local cart — never replace it with the server cart.
     me = MeState(
       user: next.user,
-      cart: next.cart,
-      cartTotal: next.cartTotal,
+      cart: List.of(_localCart),
+      cartTotal: cartTotal,
       activeOrderCount: next.activeOrderCount,
       token: next.token ?? me.token,
     );
@@ -110,7 +160,10 @@ class AppState extends ChangeNotifier {
     try {
       await _api.post('/api/auth/logout');
     } catch (_) {}
-    me = MeState();
+    me = MeState(
+      cart: List.of(_localCart),
+      cartTotal: cartTotal,
+    );
     await _persistToken(null);
     notifyListeners();
   }
@@ -182,28 +235,53 @@ class AppState extends ChangeNotifier {
         .toList();
   }
 
-  Future<void> addToCart(String menuItemId, {int quantity = 1}) async {
-    final data = await _api.post('/api/cart', body: {
-      'menuItemId': menuItemId,
-      'quantity': quantity,
-    }) as Map<String, dynamic>;
-    _applyMe(data);
+  /// Local-only cart — no network. Works while signed out.
+  Future<void> addToCart(MenuItem item, {int quantity = 1}) async {
+    if (quantity <= 0) return;
+    final i = _localCart.indexWhere((l) => l.menuItemId == item.id);
+    if (i >= 0) {
+      final line = _localCart[i];
+      _localCart = [
+        ..._localCart.sublist(0, i),
+        line.copyWith(quantity: line.quantity + quantity),
+        ..._localCart.sublist(i + 1),
+      ];
+    } else {
+      _localCart = [
+        ..._localCart,
+        CartLine(
+          menuItemId: item.id,
+          quantity: quantity,
+          item: item,
+          acceptsDelivery: true,
+          acceptsPickup: true,
+          acceptsDineIn: true,
+        ),
+      ];
+    }
+    _syncMeCart();
     notifyListeners();
+    await _saveLocalCart();
   }
 
   Future<void> setCartQty(String menuItemId, int quantity) async {
-    final data = await _api.patch('/api/cart/quantity', body: {
-      'menuItemId': menuItemId,
-      'quantity': quantity,
-    }) as Map<String, dynamic>;
-    _applyMe(data);
+    if (quantity <= 0) {
+      _localCart = _localCart.where((l) => l.menuItemId != menuItemId).toList();
+    } else {
+      _localCart = _localCart
+          .map((l) => l.menuItemId == menuItemId ? l.copyWith(quantity: quantity) : l)
+          .toList();
+    }
+    _syncMeCart();
     notifyListeners();
+    await _saveLocalCart();
   }
 
   Future<void> clearCart() async {
-    final data = await _api.delete('/api/cart') as Map<String, dynamic>;
-    _applyMe(data);
+    _localCart = [];
+    _syncMeCart();
     notifyListeners();
+    await _saveLocalCart();
   }
 
   Future<Map<String, dynamic>> checkout({
@@ -213,6 +291,7 @@ class AppState extends ChangeNotifier {
     double? lng,
     String? paymentEmail,
   }) async {
+    if (_localCart.isEmpty) throw ApiException('Cart is empty');
     final data = await _api.post('/api/orders', body: {
       'type': type,
       'address': ?address,
@@ -220,10 +299,17 @@ class AppState extends ChangeNotifier {
       'lng': ?lng,
       'paymentEmail': ?paymentEmail,
       'paymentMethod': 'chapa',
+      'items': _localCart
+          .map((l) => {
+                'menuItemId': l.menuItemId,
+                'quantity': l.quantity,
+              })
+          .toList(),
     }) as Map<String, dynamic>;
+    await clearCart();
     if (data['me'] is Map<String, dynamic>) {
       _applyMe(data['me'] as Map<String, dynamic>);
-    } else {
+    } else if (signedIn) {
       await refreshMe();
     }
     notifyListeners();

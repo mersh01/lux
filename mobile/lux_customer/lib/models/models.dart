@@ -125,6 +125,20 @@ class MenuItem {
     );
   }
 
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'hotelId': hotelId,
+        'name': name,
+        'description': description,
+        'price': price,
+        'image': image,
+        'hotelName': hotelName,
+        'liked': liked,
+        'canLike': canLike,
+        'likes': likes,
+        'category': category,
+      };
+
   MenuItem copyWith({bool? liked, int? likes}) => MenuItem(
         id: id,
         hotelId: hotelId,
@@ -172,6 +186,26 @@ class CartLine {
       deliveryMode: j['deliveryMode'] as String?,
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'menuItemId': menuItemId,
+        'quantity': quantity,
+        'item': item.toJson(),
+        'acceptsDelivery': acceptsDelivery,
+        'acceptsPickup': acceptsPickup,
+        'acceptsDineIn': acceptsDineIn,
+        'deliveryMode': deliveryMode,
+      };
+
+  CartLine copyWith({int? quantity}) => CartLine(
+        menuItemId: menuItemId,
+        quantity: quantity ?? this.quantity,
+        item: item,
+        acceptsDelivery: acceptsDelivery,
+        acceptsPickup: acceptsPickup,
+        acceptsDineIn: acceptsDineIn,
+        deliveryMode: deliveryMode,
+      );
 
   double get lineTotal => item.price * quantity;
 }

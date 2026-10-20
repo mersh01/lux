@@ -91,6 +91,8 @@ export async function POST(request: Request) {
       tableToken?: string;
       paymentEmail?: string;
       source?: string;
+      /** App / client-side carts send lines here instead of using the server cart. */
+      items?: { menuItemId?: string; quantity?: number }[];
     };
     const fulfillment = isOrderType(body.type) ? body.type : "delivery";
     const orderSource = resolveOrderSource({
@@ -114,16 +116,69 @@ export async function POST(request: Request) {
       user = await prisma.user.update({ where: { id: user.id }, data: { email: payEmail } });
     }
     const chapaEmail = user.email;
-    const cart = await prisma.cartItem.findMany({
-      where: { userId: session.id },
-      include: {
-        item: {
-          include: {
-            hotel: { select: orderInclude.hotel.select },
-          },
+    const cartInclude = {
+      item: {
+        include: {
+          hotel: { select: orderInclude.hotel.select },
         },
       },
-    });
+    } as const;
+    const bodyLines = Array.isArray(body.items)
+      ? body.items
+          .map((row) => ({
+            menuItemId: typeof row.menuItemId === "string" ? row.menuItemId.trim() : "",
+            quantity: Math.max(0, Math.floor(Number(row.quantity) || 0)),
+          }))
+          .filter((row) => row.menuItemId && row.quantity > 0)
+      : [];
+
+    type CartRow = {
+      menuItemId: string;
+      quantity: number;
+      item: {
+        id: string;
+        hotelId: string;
+        name: string;
+        nameAm: string | null;
+        nameOm: string | null;
+        price: number;
+        hotel: {
+          id: string;
+          comingSoon: boolean;
+          deliveryMode: string | null;
+          lat: number | null;
+          lng: number | null;
+          address: string | null;
+          orderChannels: string | null;
+          [key: string]: unknown;
+        };
+      };
+    };
+
+    let cart: CartRow[];
+    if (bodyLines.length > 0) {
+      const menuItems = await prisma.menuItem.findMany({
+        where: { id: { in: [...new Set(bodyLines.map((row) => row.menuItemId))] } },
+        include: cartInclude.item.include,
+      });
+      const byId = new Map(menuItems.map((item) => [item.id, item]));
+      cart = [];
+      for (const row of bodyLines) {
+        const item = byId.get(row.menuItemId);
+        if (!item) continue;
+        cart.push({ menuItemId: item.id, quantity: row.quantity, item });
+      }
+    } else {
+      const serverCart = await prisma.cartItem.findMany({
+        where: { userId: session.id },
+        include: cartInclude,
+      });
+      cart = serverCart.map((row) => ({
+        menuItemId: row.menuItemId,
+        quantity: row.quantity,
+        item: row.item,
+      }));
+    }
     if (cart.length === 0) return jsonError("Cart is empty", 400);
     if (cart.some((row) => row.item.hotel.comingSoon)) {
       return jsonError("comingSoon", 400);

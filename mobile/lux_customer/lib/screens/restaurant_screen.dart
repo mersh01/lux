@@ -44,15 +44,8 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
   }
 
   Future<void> _add(MenuItem item) async {
-    final state = context.read<AppState>();
-    if (!state.signedIn) {
-      await Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => const LoginScreen()),
-      );
-      if (!mounted || !context.read<AppState>().signedIn) return;
-    }
     try {
-      await context.read<AppState>().addToCart(item.id);
+      await context.read<AppState>().addToCart(item);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Added ${item.name}')),

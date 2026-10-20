@@ -7,7 +7,6 @@ import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/lux_widgets.dart';
 import 'login_screen.dart';
-import 'profile_screen.dart';
 import 'restaurant_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -64,15 +63,8 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _add(MenuItem item) async {
-    final state = context.read<AppState>();
-    if (!state.signedIn) {
-      await Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => const LoginScreen()),
-      );
-      if (!mounted || !context.read<AppState>().signedIn) return;
-    }
     try {
-      await state.addToCart(item.id);
+      await context.read<AppState>().addToCart(item);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Added ${item.name}')),
@@ -114,7 +106,6 @@ class _HomeScreenState extends State<HomeScreen> {
 
     return CustomScrollView(
       slivers: [
-        SliverToBoxAdapter(child: _TopBar(userName: state.user?.name)),
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
           sliver: SliverToBoxAdapter(
@@ -322,79 +313,6 @@ class _HomeScreenState extends State<HomeScreen> {
         ] else
           const SliverToBoxAdapter(child: SizedBox(height: 100)),
       ],
-    );
-  }
-}
-
-class _TopBar extends StatelessWidget {
-  const _TopBar({this.userName});
-  final String? userName;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      color: LuxColors.header,
-      padding: EdgeInsets.only(
-        top: MediaQuery.paddingOf(context).top + 8,
-        left: 16,
-        right: 12,
-        bottom: 12,
-      ),
-      child: Row(
-        children: [
-          GestureDetector(
-            onTap: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const ProfileScreen()),
-              );
-            },
-            child: const Text(
-              'LX',
-              style: TextStyle(
-                color: LuxColors.primary,
-                fontWeight: FontWeight.w800,
-                fontSize: 22,
-                letterSpacing: -0.5,
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'DELIVERING TO',
-                  style: TextStyle(
-                    fontSize: 10,
-                    letterSpacing: 1.2,
-                    color: Color(0x8CF3EDE4),
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                Text(
-                  userName != null ? 'Hi ${userName!.split(' ').first}' : 'Set your location',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: LuxColors.headerInk,
-                    fontWeight: FontWeight.w500,
-                    fontSize: 14,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          IconButton(
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const ProfileScreen()),
-              );
-            },
-            icon: const Icon(Icons.person_outline, color: LuxColors.headerInk),
-          ),
-        ],
-      ),
     );
   }
 }

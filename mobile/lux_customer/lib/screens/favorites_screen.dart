@@ -112,7 +112,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
                       onOpen: () {},
                       onAdd: () async {
                         try {
-                          await state.addToCart(item.id);
+                          await state.addToCart(item);
                           if (context.mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(content: Text('Added ${item.name}')),
