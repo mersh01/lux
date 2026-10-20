@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../api/api_client.dart';
+import '../l10n/app_strings.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import 'login_screen.dart';
+import 'notifications_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -46,17 +48,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _save() async {
+    final state = context.read<AppState>();
     setState(() {
       _busy = true;
       _message = null;
     });
     try {
-      await context.read<AppState>().updateProfile(
-            name: _name.text.trim(),
-            phone: _phone.text.trim(),
-            address: _address.text.trim(),
-          );
-      setState(() => _message = 'Saved');
+      await state.updateProfile(
+        name: _name.text.trim(),
+        phone: _phone.text.trim(),
+        address: _address.text.trim(),
+      );
+      setState(() => _message = state.t('profile.saved'));
     } on ApiException catch (e) {
       setState(() => _message = e.message);
     } finally {
@@ -71,7 +74,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     return Scaffold(
       backgroundColor: LuxColors.bg,
-      appBar: AppBar(title: const Text('Profile')),
+      appBar: AppBar(title: Text(state.t('profile.title'))),
       body: !state.signedIn
           ? Center(
               child: FilledButton(
@@ -80,7 +83,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     MaterialPageRoute(builder: (_) => const LoginScreen()),
                   );
                 },
-                child: const Text('Sign in'),
+                child: Text(state.t('profile.signIn')),
               ),
             )
           : ListView(
@@ -88,22 +91,105 @@ class _ProfileScreenState extends State<ProfileScreen> {
               children: [
                 Text(
                   state.user!.email,
-                  style: const TextStyle(color: LuxColors.muted),
+                  style: TextStyle(color: LuxColors.muted),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 20),
+                Text(
+                  state.t('profile.settings'),
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 8),
+                Container(
+                  decoration: BoxDecoration(
+                    color: LuxColors.surface,
+                    borderRadius: BorderRadius.circular(LuxColors.radiusLg),
+                    border: Border.all(color: LuxColors.line),
+                  ),
+                  child: Column(
+                    children: [
+                      ListTile(
+                        leading: Icon(Icons.language, color: LuxColors.ink),
+                        title: Text(state.t('profile.language')),
+                        subtitle: Text(AppStrings.localeLabel(state.locale)),
+                        trailing: DropdownButtonHideUnderline(
+                          child: DropdownButton<AppLocale>(
+                            value: state.locale,
+                            dropdownColor: LuxColors.surface,
+                            items: [
+                              for (final code in AppStrings.locales)
+                                DropdownMenuItem(
+                                  value: code,
+                                  child: Text(AppStrings.localeLabel(code)),
+                                ),
+                            ],
+                            onChanged: (v) {
+                              if (v != null) state.setLocale(v);
+                            },
+                          ),
+                        ),
+                      ),
+                      Divider(height: 1, color: LuxColors.line),
+                      SwitchListTile(
+                        secondary: Icon(Icons.dark_mode_outlined, color: LuxColors.ink),
+                        title: Text(state.t('profile.darkMode')),
+                        value: state.darkMode,
+                        onChanged: (v) => state.setDarkMode(v),
+                      ),
+                      Divider(height: 1, color: LuxColors.line),
+                      ListTile(
+                        leading: Icon(Icons.notifications_outlined, color: LuxColors.ink),
+                        title: Text(state.t('profile.notifications')),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (state.unreadNotifications > 0)
+                              Container(
+                                margin: const EdgeInsets.only(right: 8),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: LuxColors.primary,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  '${state.unreadNotifications}',
+                                  style: TextStyle(
+                                    color: LuxColors.primaryInk,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ),
+                            Icon(Icons.chevron_right, color: LuxColors.muted),
+                          ],
+                        ),
+                        onTap: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => const NotificationsScreen(),
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 24),
                 TextField(
                   controller: _name,
-                  decoration: const InputDecoration(labelText: 'Name'),
+                  decoration: InputDecoration(labelText: state.t('profile.name')),
                 ),
                 const SizedBox(height: 12),
                 TextField(
                   controller: _phone,
-                  decoration: const InputDecoration(labelText: 'Phone'),
+                  decoration: InputDecoration(labelText: state.t('profile.phone')),
                 ),
                 const SizedBox(height: 12),
                 TextField(
                   controller: _address,
-                  decoration: const InputDecoration(labelText: 'Delivery address'),
+                  decoration: InputDecoration(labelText: state.t('profile.address')),
                   maxLines: 2,
                 ),
                 if (_message != null) ...[
@@ -113,7 +199,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 const SizedBox(height: 20),
                 FilledButton(
                   onPressed: _busy ? null : _save,
-                  child: Text(_busy ? 'Saving…' : 'Save'),
+                  child: Text(_busy ? state.t('profile.saving') : state.t('profile.save')),
                 ),
                 const SizedBox(height: 12),
                 OutlinedButton(
@@ -121,7 +207,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     state.logout();
                     Navigator.of(context).popUntil((r) => r.isFirst);
                   },
-                  child: const Text('Sign out'),
+                  child: Text(state.t('profile.signOut')),
                 ),
               ],
             ),

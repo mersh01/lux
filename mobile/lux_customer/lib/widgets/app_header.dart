@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../state/app_state.dart';
+import '../screens/notifications_screen.dart';
 import '../screens/profile_screen.dart';
+import '../state/app_state.dart';
 import '../theme.dart';
 
-/// Shared top bar: LX · Delivering to / Hi name · profile — shown on every main tab.
+/// Shared top bar: LX · Delivering to / Hi name · notify · profile
 class LuxAppHeader extends StatelessWidget {
   const LuxAppHeader({super.key});
 
@@ -15,21 +16,30 @@ class LuxAppHeader extends StatelessWidget {
     );
   }
 
+  void _openNotifications(BuildContext context) {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const NotificationsScreen()),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final userName = context.watch<AppState>().user?.name;
+    final state = context.watch<AppState>();
+    final userName = state.user?.name;
     final first = userName?.trim().split(RegExp(r'\s+')).first;
-    final subtitle =
-        (first != null && first.isNotEmpty) ? 'Hi $first' : 'Set your location';
+    final subtitle = (first != null && first.isNotEmpty)
+        ? state.t('header.hi', {'name': first})
+        : state.t('header.setLocation');
+    final unread = state.unreadNotifications;
 
     return Container(
       color: LuxColors.header,
-      padding: const EdgeInsets.fromLTRB(16, 8, 12, 12),
+      padding: const EdgeInsets.fromLTRB(16, 8, 4, 12),
       child: Row(
         children: [
           GestureDetector(
             onTap: () => _openProfile(context),
-            child: const Text(
+            child: Text(
               'LX',
               style: TextStyle(
                 color: LuxColors.primary,
@@ -44,12 +54,12 @@ class LuxAppHeader extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'DELIVERING TO',
+                Text(
+                  state.t('header.delivering'),
                   style: TextStyle(
                     fontSize: 10,
                     letterSpacing: 1.2,
-                    color: Color(0x8CF3EDE4),
+                    color: LuxColors.headerInk.withValues(alpha: 0.55),
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -57,7 +67,7 @@ class LuxAppHeader extends StatelessWidget {
                   subtitle,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: LuxColors.headerInk,
                     fontWeight: FontWeight.w500,
                     fontSize: 14,
@@ -67,8 +77,21 @@ class LuxAppHeader extends StatelessWidget {
             ),
           ),
           IconButton(
+            onPressed: () => _openNotifications(context),
+            icon: Badge(
+              isLabelVisible: unread > 0,
+              label: Text(
+                unread > 9 ? '9+' : '$unread',
+                style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700),
+              ),
+              backgroundColor: LuxColors.primary,
+              textColor: LuxColors.primaryInk,
+              child: Icon(Icons.notifications_outlined, color: LuxColors.headerInk),
+            ),
+          ),
+          IconButton(
             onPressed: () => _openProfile(context),
-            icon: const Icon(Icons.person_outline, color: LuxColors.headerInk),
+            icon: Icon(Icons.person_outline, color: LuxColors.headerInk),
           ),
         ],
       ),

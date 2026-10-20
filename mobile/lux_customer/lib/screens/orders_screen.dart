@@ -62,7 +62,7 @@ class OrdersScreenState extends State<OrdersScreen> {
             );
             _load();
           },
-          child: const Text('Sign in to see orders'),
+          child: Text(state.t('orders.signIn')),
         ),
       );
     }
@@ -72,9 +72,11 @@ class OrdersScreenState extends State<OrdersScreen> {
     }
 
     return RefreshIndicator(
+      color: LuxColors.primary,
       onRefresh: _load,
       child: _error != null
           ? ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
               children: [
                 Padding(
                   padding: const EdgeInsets.all(24),
@@ -84,12 +86,14 @@ class OrdersScreenState extends State<OrdersScreen> {
             )
           : _orders.isEmpty
               ? ListView(
-                  children: const [
-                    SizedBox(height: 120),
-                    Center(child: Text('No orders yet')),
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  children: [
+                    const SizedBox(height: 120),
+                    Center(child: Text(state.t('orders.empty'))),
                   ],
                 )
               : ListView.separated(
+                  physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.all(16),
                   itemCount: _orders.length,
                   separatorBuilder: (_, _) => const SizedBox(height: 10),
@@ -124,7 +128,7 @@ class OrdersScreenState extends State<OrdersScreen> {
                           if (o.hotelName != null) ...[
                             const SizedBox(height: 4),
                             Text(o.hotelName!,
-                                style: const TextStyle(color: LuxColors.muted)),
+                                style: TextStyle(color: LuxColors.muted)),
                           ],
                           const SizedBox(height: 8),
                           Text(
@@ -139,14 +143,14 @@ class OrdersScreenState extends State<OrdersScreen> {
                             children: [
                               Text(
                                 state.money(o.total),
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontWeight: FontWeight.w700,
                                   color: LuxColors.primary,
                                 ),
                               ),
                               const Spacer(),
                               Text(when,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     color: LuxColors.muted,
                                     fontSize: 12,
                                   )),

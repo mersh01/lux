@@ -130,16 +130,20 @@ class _HomeScreenState extends State<HomeScreen> {
             )
             .toList();
 
-    return CustomScrollView(
-      slivers: [
+    return RefreshIndicator(
+      color: LuxColors.primary,
+      onRefresh: () => state.refreshHome(),
+      child: CustomScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
           sliver: SliverToBoxAdapter(
             child: TextField(
               controller: _search,
               onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(
-                hintText: 'Search dishes or restaurants',
+              decoration: InputDecoration(
+                hintText: state.t('home.search'),
                 prefixIcon: Icon(Icons.search, color: LuxColors.muted),
               ),
             ),
@@ -153,31 +157,31 @@ class _HomeScreenState extends State<HomeScreen> {
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
               children: [
                 _CatChip(
-                  label: 'Restaurants',
+                  label: state.t('home.restaurants'),
                   icon: Icons.restaurant,
                   selected: _view == 'restaurants' || _view == 'home',
                   onTap: () => setState(() => _view = 'restaurants'),
                 ),
                 _CatChip(
-                  label: 'Hotels',
+                  label: state.t('home.hotels'),
                   icon: Icons.hotel,
                   selected: _view == 'hotels',
                   onTap: () => setState(() => _view = 'hotels'),
                 ),
                 _CatChip(
-                  label: 'Delivery',
+                  label: state.t('home.delivery'),
                   icon: Icons.delivery_dining,
                   selected: _view == 'delivery',
                   onTap: () => setState(() => _view = 'delivery'),
                 ),
                 _CatChip(
-                  label: 'Takeaway',
+                  label: state.t('home.pickup'),
                   icon: Icons.shopping_bag_outlined,
                   selected: _view == 'pickup',
                   onTap: () => setState(() => _view = 'pickup'),
                 ),
                 _CatChip(
-                  label: 'Dine-in',
+                  label: state.t('home.dineIn'),
                   icon: Icons.coffee_outlined,
                   selected: _view == 'dine-in',
                   onTap: () => setState(() => _view = 'dine-in'),
@@ -189,9 +193,9 @@ class _HomeScreenState extends State<HomeScreen> {
         if ((_view == 'home' || _view == 'restaurants') &&
             state.promotions.isNotEmpty &&
             q.isEmpty) ...[
-          const SliverPadding(
-            padding: EdgeInsets.fromLTRB(16, 20, 16, 0),
-            sliver: SliverToBoxAdapter(child: SectionHeader('Promotions')),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
+            sliver: SliverToBoxAdapter(child: SectionHeader(state.t('home.promos'))),
           ),
           SliverToBoxAdapter(
             child: SizedBox(
@@ -220,15 +224,17 @@ class _HomeScreenState extends State<HomeScreen> {
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
             sliver: SliverToBoxAdapter(
-              child: SectionHeader(q.isEmpty ? 'Popular dishes' : 'Dishes'),
+              child: SectionHeader(
+                q.isEmpty ? state.t('home.popular') : state.t('home.dishes'),
+              ),
             ),
           ),
           if (popular.isEmpty)
-            const SliverToBoxAdapter(
+            SliverToBoxAdapter(
               child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                 child: Text(
-                  'No dishes nearby yet.',
+                  state.t('home.noDishes'),
                   style: TextStyle(color: LuxColors.muted),
                 ),
               ),
@@ -283,7 +289,9 @@ class _HomeScreenState extends State<HomeScreen> {
           padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
           sliver: SliverToBoxAdapter(
             child: SectionHeader(
-              _view == 'hotels' ? 'Hotels nearby' : 'Nearby',
+              _view == 'hotels'
+                  ? state.t('home.hotelsNearby')
+                  : state.t('home.nearby'),
             ),
           ),
         ),
@@ -291,15 +299,15 @@ class _HomeScreenState extends State<HomeScreen> {
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.all(16),
-              child: Text(state.error!, style: const TextStyle(color: LuxColors.badge)),
+              child: Text(state.error!, style: TextStyle(color: LuxColors.badge)),
             ),
           ),
         if (hotelHits.isEmpty)
-          const SliverToBoxAdapter(
+          SliverToBoxAdapter(
             child: Padding(
-              padding: EdgeInsets.all(16),
+              padding: const EdgeInsets.all(16),
               child: Text(
-                'No places in range yet.',
+                state.t('home.noPlaces'),
                 style: TextStyle(color: LuxColors.muted),
               ),
             ),
@@ -320,10 +328,10 @@ class _HomeScreenState extends State<HomeScreen> {
                   rating: hotel.rating,
                   comingSoon: hotel.comingSoon,
                   kindLabel: hotel.kind == 'both'
-                      ? 'Restaurants · Hotels'
+                      ? '${state.t('home.restaurants')} · ${state.t('home.hotels')}'
                       : hotel.kind == 'hotel'
-                          ? 'Hotels'
-                          : 'Restaurants',
+                          ? state.t('home.hotels')
+                          : state.t('home.restaurants'),
                   onOpen: () {
                     Navigator.of(context).push(
                       MaterialPageRoute(
@@ -336,9 +344,11 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
         if (_view == 'home' && stays.isNotEmpty) ...[
-          const SliverPadding(
-            padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
-            sliver: SliverToBoxAdapter(child: SectionHeader('Popular hotels')),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            sliver: SliverToBoxAdapter(
+              child: SectionHeader(state.t('home.popularHotels')),
+            ),
           ),
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 100),
@@ -354,7 +364,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   address: hotel.address,
                   rating: hotel.rating,
                   comingSoon: hotel.comingSoon,
-                  kindLabel: 'Hotels',
+                  kindLabel: state.t('home.hotels'),
                   onOpen: () {
                     Navigator.of(context).push(
                       MaterialPageRoute(
@@ -368,7 +378,8 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ] else
           const SliverToBoxAdapter(child: SizedBox(height: 100)),
-      ],
+        ],
+      ),
     );
   }
 }

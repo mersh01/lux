@@ -57,13 +57,13 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
             );
             _load();
           },
-          child: const Text('Sign in to see favorites'),
+          child: Text(state.t('favorites.signIn')),
         ),
       );
     }
 
     if (_loading) {
-      return const Center(child: CircularProgressIndicator(color: LuxColors.primary));
+      return Center(child: CircularProgressIndicator(color: LuxColors.primary));
     }
 
     return RefreshIndicator(
@@ -74,16 +74,16 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
         slivers: [
           SliverAppBar(
             pinned: true,
-            title: const Text('Favorites'),
+            title: Text(state.t('favorites.title')),
             backgroundColor: LuxColors.bg,
             foregroundColor: LuxColors.ink,
           ),
           if (_items.isEmpty)
-            const SliverFillRemaining(
+            SliverFillRemaining(
               hasScrollBody: false,
               child: Center(
                 child: Text(
-                  'Heart dishes you love to find them here.',
+                  state.t('favorites.empty'),
                   style: TextStyle(color: LuxColors.muted),
                 ),
               ),

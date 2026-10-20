@@ -34,23 +34,31 @@ class LuxCustomerApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return ChangeNotifierProvider(
       create: (_) => AppState(baseUrl: baseUrl)..bootstrap(),
-      child: MaterialApp(
-        title: 'Lux',
-        debugShowCheckedModeBanner: false,
-        theme: LuxTheme.dark(),
-        // Android edge-to-edge can zero MediaQuery.padding; restore viewPadding
-        // so AppBars / content sit below the status bar and camera cutout.
-        builder: (context, child) {
-          final media = MediaQuery.of(context);
-          final needsTop = media.padding.top < media.viewPadding.top;
-          final padded = needsTop
-              ? media.copyWith(
-                  padding: media.padding.copyWith(top: media.viewPadding.top),
-                )
-              : media;
-          return MediaQuery(data: padded, child: child ?? const SizedBox.shrink());
+      child: Consumer<AppState>(
+        builder: (context, state, _) {
+          LuxColors.apply(state.darkMode);
+          return MaterialApp(
+            title: 'Lux',
+            debugShowCheckedModeBanner: false,
+            theme: LuxTheme.light(),
+            darkTheme: LuxTheme.dark(),
+            themeMode: state.darkMode ? ThemeMode.dark : ThemeMode.light,
+            builder: (context, child) {
+              final media = MediaQuery.of(context);
+              final needsTop = media.padding.top < media.viewPadding.top;
+              final padded = needsTop
+                  ? media.copyWith(
+                      padding: media.padding.copyWith(top: media.viewPadding.top),
+                    )
+                  : media;
+              return MediaQuery(
+                data: padded,
+                child: child ?? const SizedBox.shrink(),
+              );
+            },
+            home: const _Boot(),
+          );
         },
-        home: const _Boot(),
       ),
     );
   }
@@ -63,14 +71,13 @@ class _Boot extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
     if (state.loading) {
-      return const Scaffold(
+      return Scaffold(
         backgroundColor: LuxColors.bg,
         body: Center(
           child: CircularProgressIndicator(color: LuxColors.primary),
         ),
       );
     }
-    // Gate: sign in first, then full app (all tabs).
     if (!state.signedIn) {
       return const LoginScreen(asRoot: true);
     }

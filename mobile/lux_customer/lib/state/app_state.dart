@@ -4,7 +4,9 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/api_client.dart';
+import '../l10n/app_strings.dart';
 import '../models/models.dart';
+import '../theme.dart';
 
 class AppState extends ChangeNotifier {
   AppState({required String baseUrl}) : _api = ApiClient(baseUrl: baseUrl);
@@ -12,6 +14,8 @@ class AppState extends ChangeNotifier {
   final ApiClient _api;
   static const _tokenKey = 'lux_token';
   static const _cartKey = 'lux_local_cart';
+  static const _localeKey = 'lux_locale';
+  static const _darkKey = 'lux_dark';
 
   bool loading = true;
   String? error;
@@ -21,6 +25,9 @@ class AppState extends ChangeNotifier {
   List<MenuItem> popular = [];
   List<Promotion> promotions = [];
   List<CartLine> _localCart = [];
+  AppLocale locale = 'en';
+  bool darkMode = true;
+  int unreadNotifications = 0;
 
   ApiClient get api => _api;
   User? get user => me.user;
@@ -30,12 +37,15 @@ class AppState extends ChangeNotifier {
   List<CartLine> get cart => List.unmodifiable(_localCart);
   double get cartTotal =>
       _localCart.fold<double>(0, (s, line) => s + line.lineTotal);
+  AppStrings get strings => AppStrings(locale);
+  String t(String key, [Map<String, String>? vars]) => strings.t(key, vars);
 
   Future<void> bootstrap() async {
     loading = true;
     error = null;
     notifyListeners();
     try {
+      await _loadPrefs();
       await _loadLocalCart();
       final prefs = await SharedPreferences.getInstance();
       final saved = prefs.getString(_tokenKey);
@@ -51,7 +61,12 @@ class AppState extends ChangeNotifier {
       }
       // Main catalog only after a signed-in session.
       if (me.user != null) {
-        await Future.wait([loadHotels(), loadPopular(), loadPromotions()]);
+        await Future.wait([
+          loadHotels(),
+          loadPopular(),
+          loadPromotions(),
+          refreshUnread(),
+        ]);
       }
     } catch (e) {
       error = e.toString();
@@ -59,6 +74,80 @@ class AppState extends ChangeNotifier {
       loading = false;
       notifyListeners();
     }
+  }
+
+  Future<void> _loadPrefs() async {
+    final prefs = await SharedPreferences.getInstance();
+    final lang = prefs.getString(_localeKey);
+    if (lang != null && AppStrings.locales.contains(lang)) {
+      locale = lang;
+    }
+    darkMode = prefs.getBool(_darkKey) ?? true;
+    LuxColors.apply(darkMode);
+  }
+
+  Future<void> setLocale(AppLocale next) async {
+    if (!AppStrings.locales.contains(next) || next == locale) return;
+    locale = next;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_localeKey, next);
+    notifyListeners();
+  }
+
+  Future<void> setDarkMode(bool next) async {
+    if (next == darkMode) return;
+    darkMode = next;
+    LuxColors.apply(next);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_darkKey, next);
+    notifyListeners();
+  }
+
+  Future<void> refreshHome() async {
+    error = null;
+    await Future.wait([
+      loadHotels(),
+      loadPopular(),
+      loadPromotions(),
+      if (signedIn) refreshUnread(),
+    ]);
+  }
+
+  Future<void> refreshUnread() async {
+    if (!signedIn) {
+      unreadNotifications = 0;
+      return;
+    }
+    try {
+      final data =
+          await _api.get('/api/notifications') as Map<String, dynamic>;
+      unreadNotifications = (data['unread'] as num?)?.toInt() ?? 0;
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<List<AppNotification>> loadNotifications() async {
+    final data = await _api.get('/api/notifications') as Map<String, dynamic>;
+    unreadNotifications = (data['unread'] as num?)?.toInt() ?? 0;
+    final items = data['items'];
+    notifyListeners();
+    if (items is! List) return [];
+    return items
+        .whereType<Map<String, dynamic>>()
+        .map(AppNotification.fromJson)
+        .toList();
+  }
+
+  Future<void> markAllNotificationsRead() async {
+    await _api.patch('/api/notifications', body: const {});
+    unreadNotifications = 0;
+    notifyListeners();
+  }
+
+  Future<void> markNotificationRead(String id) async {
+    await _api.patch('/api/notifications/$id', body: const {});
+    if (unreadNotifications > 0) unreadNotifications -= 1;
+    notifyListeners();
   }
 
   Future<void> _persistToken(String? token) async {
@@ -143,7 +232,12 @@ class AppState extends ChangeNotifier {
     }) as Map<String, dynamic>;
     _applyMe(data);
     notifyListeners();
-    await Future.wait([loadHotels(), loadPopular(), loadPromotions()]);
+    await Future.wait([
+      loadHotels(),
+      loadPopular(),
+      loadPromotions(),
+      refreshUnread(),
+    ]);
   }
 
   Future<void> register({
@@ -165,7 +259,12 @@ class AppState extends ChangeNotifier {
     }) as Map<String, dynamic>;
     _applyMe(data);
     notifyListeners();
-    await Future.wait([loadHotels(), loadPopular(), loadPromotions()]);
+    await Future.wait([
+      loadHotels(),
+      loadPopular(),
+      loadPromotions(),
+      refreshUnread(),
+    ]);
   }
 
   Future<void> logout() async {
@@ -180,6 +279,7 @@ class AppState extends ChangeNotifier {
     popular = [];
     promotions = [];
     menu = [];
+    unreadNotifications = 0;
     await _persistToken(null);
     notifyListeners();
   }
@@ -260,9 +360,53 @@ class AppState extends ChangeNotifier {
         .toList();
   }
 
+  void _upsertHotel(Hotel hotel) {
+    final i = hotels.indexWhere((h) => h.id == hotel.id);
+    if (i < 0) {
+      hotels = [...hotels, hotel];
+    } else {
+      hotels = [
+        ...hotels.sublist(0, i),
+        hotel,
+        ...hotels.sublist(i + 1),
+      ];
+    }
+  }
+
+  Future<Hotel> submitReview({
+    required String hotelId,
+    required int rating,
+    String? comment,
+    List<String>? images,
+  }) async {
+    final body = <String, dynamic>{
+      'hotelId': hotelId,
+      'rating': rating,
+    };
+    if (comment != null) body['comment'] = comment;
+    if (images != null) body['images'] = images;
+    final data =
+        await _api.post('/api/reviews', body: body) as Map<String, dynamic>;
+    final hotel = Hotel.fromJson(data);
+    _upsertHotel(hotel);
+    notifyListeners();
+    return hotel;
+  }
+
+  Future<Hotel> rateHotel(String hotelId, int rating) async {
+    return submitReview(hotelId: hotelId, rating: rating);
+  }
+
   /// Local-only cart — no network. Works while signed out.
   Future<void> addToCart(MenuItem item, {int quantity = 1}) async {
     if (quantity <= 0) return;
+    Hotel? hotel;
+    for (final h in hotels) {
+      if (h.id == item.hotelId) {
+        hotel = h;
+        break;
+      }
+    }
     final i = _localCart.indexWhere((l) => l.menuItemId == item.id);
     if (i >= 0) {
       final line = _localCart[i];
@@ -278,9 +422,10 @@ class AppState extends ChangeNotifier {
           menuItemId: item.id,
           quantity: quantity,
           item: item,
-          acceptsDelivery: true,
-          acceptsPickup: true,
-          acceptsDineIn: true,
+          acceptsDelivery: hotel?.acceptsDelivery ?? true,
+          acceptsPickup: hotel?.acceptsPickup ?? true,
+          acceptsDineIn: hotel?.acceptsDineIn ?? true,
+          deliveryMode: hotel?.deliveryMode,
         ),
       ];
     }
@@ -331,9 +476,16 @@ class AppState extends ChangeNotifier {
               })
           .toList(),
     }) as Map<String, dynamic>;
-    await clearCart();
+    // Keep local cart until Chapa marks payment paid (deep link / verify).
     if (data['me'] is Map<String, dynamic>) {
-      _applyMe(data['me'] as Map<String, dynamic>);
+      final next = MeState.fromJson(data['me'] as Map<String, dynamic>);
+      me = MeState(
+        user: next.user,
+        cart: List.of(_localCart),
+        cartTotal: cartTotal,
+        activeOrderCount: next.activeOrderCount,
+        token: next.token ?? me.token,
+      );
     } else if (signedIn) {
       await refreshMe();
     }
@@ -343,7 +495,12 @@ class AppState extends ChangeNotifier {
 
   Future<List<Order>> loadOrders() async {
     final data = await _api.get('/api/orders') as List<dynamic>;
-    return data.whereType<Map<String, dynamic>>().map(Order.fromJson).toList();
+    return data
+        .whereType<Map<String, dynamic>>()
+        .map(Order.fromJson)
+        // Extra guard: unpaid Chapa checkouts stay off the list.
+        .where((o) => o.paymentStatus != 'pending')
+        .toList();
   }
 
   Future<void> updateProfile({

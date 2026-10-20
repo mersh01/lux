@@ -30,8 +30,11 @@ export async function GET(request: Request) {
     const unassigned = searchParams.get("unassigned") === "1";
     const mine = searchParams.get("mine") === "1";
     const where: Record<string, unknown> = {};
-    if (session.role === "customer") where.customerId = session.id;
-    else if (session.role === "delivery") {
+    if (session.role === "customer") {
+      where.customerId = session.id;
+      // Hide checkouts still waiting on Chapa — cart still owns those items.
+      where.NOT = { paymentStatus: "pending" };
+    } else if (session.role === "delivery") {
       if (searchParams.get("active") === "1") {
         where.riderId = session.id;
         where.status = "delivering";
@@ -272,7 +275,7 @@ export async function POST(request: Request) {
           orders.push(order);
           number += 1;
         }
-        await tx.cartItem.deleteMany({ where: { userId: session.id } });
+        // Keep cart until Chapa confirms payment (see fulfillPaidOrders).
         return orders;
       },
       { maxWait: 15_000, timeout: 20_000 },

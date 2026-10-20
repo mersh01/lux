@@ -100,7 +100,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
           ),
           if (_error != null) ...[
             const SizedBox(height: 12),
-            Text(_error!, style: const TextStyle(color: LuxColors.badge)),
+            Text(_error!, style: TextStyle(color: LuxColors.badge)),
           ],
           const SizedBox(height: 24),
           FilledButton(

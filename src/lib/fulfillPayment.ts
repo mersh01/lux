@@ -24,11 +24,19 @@ export async function fulfillPaidOrders(paymentRef: string) {
     });
   }
   const paidAt = new Date();
+  const customerIds = new Set<string>();
   for (const order of pending) {
     const status = order.status === "pending_payment" ? "pending" : order.status;
     await prisma.order.update({
       where: { id: order.id },
       data: { paymentStatus: "paid", paidAt, status },
+    });
+    customerIds.add(order.customerId);
+  }
+  // Payment confirmed — cart can safely clear for those customers.
+  if (customerIds.size) {
+    await prisma.cartItem.deleteMany({
+      where: { userId: { in: [...customerIds] } },
     });
   }
   await recordOrderEvents(

@@ -6,6 +6,8 @@ import '../models/models.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/lux_widgets.dart';
+import '../widgets/star_rating.dart';
+import '../widgets/write_review_sheet.dart';
 import 'login_screen.dart';
 
 class RestaurantScreen extends StatefulWidget {
@@ -23,14 +25,17 @@ class RestaurantScreen extends StatefulWidget {
 }
 
 class _RestaurantScreenState extends State<RestaurantScreen> {
+  late Hotel _hotel;
   List<MenuItem> _items = [];
   bool _loading = true;
+  bool _ratingBusy = false;
   String? _error;
   String _category = 'All';
 
   @override
   void initState() {
     super.initState();
+    _hotel = widget.hotel;
     _load();
   }
 
@@ -40,9 +45,21 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
       _error = null;
     });
     try {
-      final items = await context.read<AppState>().loadMenu(widget.hotel.id);
+      final state = context.read<AppState>();
+      final items = await state.loadMenu(_hotel.id);
+      // Refresh hotel so myRating / average stay current.
+      Hotel? fresh;
+      for (final h in state.hotels) {
+        if (h.id == _hotel.id) {
+          fresh = h;
+          break;
+        }
+      }
       if (!mounted) return;
-      setState(() => _items = items);
+      setState(() {
+        _items = items;
+        if (fresh != null) _hotel = fresh;
+      });
       final focusId = widget.focusMenuItemId;
       if (focusId != null && focusId.isNotEmpty) {
         final focus = items.where((i) => i.id == focusId).toList();
@@ -73,6 +90,38 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
     }
   }
 
+  Future<bool> _ensureSignedIn() async {
+    final state = context.read<AppState>();
+    if (state.signedIn) return true;
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const LoginScreen()),
+    );
+    return mounted && context.read<AppState>().signedIn;
+  }
+
+  Future<void> _rate(int stars) async {
+    if (_ratingBusy) return;
+    if (!await _ensureSignedIn()) return;
+    if (!mounted) return;
+    setState(() => _ratingBusy = true);
+    try {
+      final hotel = await context.read<AppState>().rateHotel(_hotel.id, stars);
+      if (mounted) setState(() => _hotel = hotel);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    } finally {
+      if (mounted) setState(() => _ratingBusy = false);
+    }
+  }
+
+  Future<void> _writeReview() async {
+    if (!await _ensureSignedIn()) return;
+    if (!mounted) return;
+    final next = await showWriteReviewSheet(context, hotel: _hotel);
+    if (next != null && mounted) setState(() => _hotel = next);
+  }
+
   Future<void> _add(MenuItem item) async {
     try {
       await context.read<AppState>().addToCart(item);
@@ -87,15 +136,12 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
   }
 
   Future<void> _like(MenuItem item) async {
-    final state = context.read<AppState>();
-    if (!state.signedIn) {
-      await Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => const LoginScreen()),
-      );
-      if (!mounted || !context.read<AppState>().signedIn) return;
-    }
+    if (!await _ensureSignedIn()) return;
+    if (!mounted) return;
     try {
+      final state = context.read<AppState>();
       await state.toggleLike(item);
+      if (!mounted) return;
       setState(() => _items = List.of(state.menu));
     } on ApiException catch (e) {
       if (!mounted) return;
@@ -105,7 +151,8 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final money = context.read<AppState>().money;
+    final state = context.watch<AppState>();
+    final money = state.money;
     final cats = <String>{
       'All',
       ..._items.map((i) => i.category).whereType<String>().where((c) => c.isNotEmpty),
@@ -113,6 +160,9 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
     final shown = _category == 'All'
         ? _items
         : _items.where((i) => i.category == _category).toList();
+    final avg = _hotel.rating ?? 0;
+    final count = _hotel.reviews;
+    final mine = (_hotel.myRating ?? 0).toDouble();
 
     return Scaffold(
       backgroundColor: LuxColors.bg,
@@ -123,7 +173,7 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
             pinned: true,
             backgroundColor: LuxColors.header,
             flexibleSpace: FlexibleSpaceBar(
-              background: LuxNetworkImage(url: widget.hotel.image),
+              background: LuxNetworkImage(url: _hotel.image),
             ),
           ),
           SliverToBoxAdapter(
@@ -133,40 +183,69 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    widget.hotel.name,
+                    _hotel.name,
                     style: const TextStyle(
                       fontSize: 28,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  if (widget.hotel.address.isNotEmpty) ...[
+                  if (_hotel.address.isNotEmpty) ...[
                     const SizedBox(height: 6),
                     Row(
                       children: [
-                        const Icon(Icons.place_outlined, size: 16, color: LuxColors.muted),
+                        Icon(Icons.place_outlined, size: 16, color: LuxColors.muted),
                         const SizedBox(width: 4),
                         Expanded(
                           child: Text(
-                            widget.hotel.address,
-                            style: const TextStyle(color: LuxColors.muted),
+                            _hotel.address,
+                            style: TextStyle(color: LuxColors.muted),
                           ),
                         ),
                       ],
                     ),
                   ],
-                  if (widget.hotel.rating != null) ...[
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        const Icon(Icons.star, size: 16, color: LuxColors.star),
-                        const SizedBox(width: 4),
-                        Text(
-                          '${widget.hotel.rating!.toStringAsFixed(1)} (${widget.hotel.reviews} reviews)',
-                          style: const TextStyle(fontWeight: FontWeight.w600),
+                  const SizedBox(height: 14),
+                  Text(
+                    state.t('reviews.yourRating'),
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: LuxColors.muted,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      StarRating(
+                        value: mine > 0 ? mine : 0,
+                        onRate: _ratingBusy ? null : _rate,
+                      ),
+                      if (_ratingBusy) ...[
+                        const SizedBox(width: 10),
+                        SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: LuxColors.primary,
+                          ),
                         ),
                       ],
+                    ],
+                  ),
+                  if (count > 0) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      '${avg.toStringAsFixed(1)} · ${state.t('reviews.count', {'n': '$count'})}',
+                      style: TextStyle(color: LuxColors.muted, fontSize: 13),
                     ),
                   ],
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    onPressed: _writeReview,
+                    icon: const Icon(Icons.rate_review_outlined, size: 18),
+                    label: Text(state.t('reviews.write')),
+                  ),
                 ],
               ),
             ),
@@ -190,7 +269,7 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
                             color: _category == c ? LuxColors.bg : LuxColors.ink,
                             fontWeight: FontWeight.w500,
                           ),
-                          side: const BorderSide(color: LuxColors.line),
+                          side: BorderSide(color: LuxColors.line),
                           backgroundColor: LuxColors.surface,
                         ),
                       ),
@@ -200,7 +279,7 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
             ),
           ),
           if (_loading)
-            const SliverFillRemaining(
+            SliverFillRemaining(
               child: Center(child: CircularProgressIndicator(color: LuxColors.primary)),
             )
           else if (_error != null)
@@ -213,7 +292,7 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
               ),
             )
           else if (shown.isEmpty)
-            const SliverFillRemaining(
+            SliverFillRemaining(
               hasScrollBody: false,
               child: Center(
                 child: Text(

@@ -63,7 +63,7 @@ class _LoginScreenState extends State<LoginScreen> {
           children: [
             if (widget.asRoot) ...[
               const SizedBox(height: 24),
-              const Text(
+              Text(
                 'LX',
                 textAlign: TextAlign.center,
                 style: TextStyle(
@@ -86,7 +86,7 @@ class _LoginScreenState extends State<LoginScreen> {
             Text(
               'Use the same Lux account as the website or Telegram signup.',
               textAlign: widget.asRoot ? TextAlign.center : TextAlign.start,
-              style: const TextStyle(color: LuxColors.muted),
+              style: TextStyle(color: LuxColors.muted),
             ),
             const SizedBox(height: 28),
             TextField(
@@ -104,7 +104,7 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
             if (_error != null) ...[
               const SizedBox(height: 12),
-              Text(_error!, style: const TextStyle(color: LuxColors.badge)),
+              Text(_error!, style: TextStyle(color: LuxColors.badge)),
             ],
             const SizedBox(height: 24),
             FilledButton(

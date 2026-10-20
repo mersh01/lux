@@ -19,7 +19,12 @@ export async function mePayload(userId: string | null) {
   const cartTotal = cart.reduce((sum, line) => sum + (line.item?.price ?? 0) * line.quantity, 0);
   const activeWhere =
     user.role === "customer"
-      ? { customerId: userId, status: { notIn: ["completed", "cancelled"] } }
+      ? {
+          customerId: userId,
+          status: { notIn: ["completed", "cancelled"] },
+          // Unpaid Chapa checkouts are not real orders yet for the customer.
+          NOT: { paymentStatus: "pending" },
+        }
       : user.role === "delivery"
         ? { riderId: userId, status: "delivering" }
         : user.role === "hotel_owner" || user.role === "hotel_staff"

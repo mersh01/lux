@@ -44,9 +44,13 @@ class Hotel {
     this.kind = 'both',
     this.rating,
     this.reviews = 0,
+    this.myRating,
+    this.myComment,
+    this.myImages = const [],
     this.acceptsDelivery = true,
     this.acceptsPickup = true,
     this.acceptsDineIn = true,
+    this.deliveryMode = 'both',
   });
 
   final String id;
@@ -58,9 +62,13 @@ class Hotel {
   final String kind;
   final double? rating;
   final int reviews;
+  final int? myRating;
+  final String? myComment;
+  final List<String> myImages;
   final bool acceptsDelivery;
   final bool acceptsPickup;
   final bool acceptsDineIn;
+  final String deliveryMode;
 
   factory Hotel.fromJson(Map<String, dynamic> j) => Hotel(
         id: j['id'] as String,
@@ -73,9 +81,40 @@ class Hotel {
         rating: (j['rating'] as num?)?.toDouble() ??
             (j['avgRating'] as num?)?.toDouble(),
         reviews: (j['reviews'] as num?)?.toInt() ?? 0,
+        myRating: (j['myRating'] as num?)?.toInt(),
+        myComment: j['myComment'] as String?,
+        myImages:
+            (j['myImages'] as List?)?.whereType<String>().toList() ?? const [],
         acceptsDelivery: j['acceptsDelivery'] != false,
         acceptsPickup: j['acceptsPickup'] != false,
         acceptsDineIn: j['acceptsDineIn'] != false,
+        deliveryMode: (j['deliveryMode'] as String?) ?? 'both',
+      );
+
+  Hotel copyWith({
+    double? rating,
+    int? reviews,
+    int? myRating,
+    String? myComment,
+    List<String>? myImages,
+  }) =>
+      Hotel(
+        id: id,
+        name: name,
+        description: description,
+        image: image,
+        address: address,
+        comingSoon: comingSoon,
+        kind: kind,
+        rating: rating ?? this.rating,
+        reviews: reviews ?? this.reviews,
+        myRating: myRating ?? this.myRating,
+        myComment: myComment ?? this.myComment,
+        myImages: myImages ?? this.myImages,
+        acceptsDelivery: acceptsDelivery,
+        acceptsPickup: acceptsPickup,
+        acceptsDineIn: acceptsDineIn,
+        deliveryMode: deliveryMode,
       );
 }
 
@@ -317,6 +356,47 @@ class Promotion {
       );
 }
 
+class AppNotification {
+  AppNotification({
+    required this.id,
+    required this.key,
+    required this.params,
+    required this.href,
+    required this.kind,
+    required this.read,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String key;
+  final Map<String, String> params;
+  final String href;
+  final String kind;
+  final bool read;
+  final DateTime? createdAt;
+
+  factory AppNotification.fromJson(Map<String, dynamic> j) {
+    final raw = j['params'];
+    final params = <String, String>{};
+    if (raw is Map) {
+      for (final e in raw.entries) {
+        params['${e.key}'] = '${e.value}';
+      }
+    }
+    return AppNotification(
+      id: j['id'] as String,
+      key: (j['key'] as String?) ?? '',
+      params: params,
+      href: (j['href'] as String?) ?? '',
+      kind: (j['kind'] as String?) ?? '',
+      read: j['read'] == true,
+      createdAt: j['createdAt'] != null
+          ? DateTime.tryParse(j['createdAt'].toString())
+          : null,
+    );
+  }
+}
+
 class HotelReview {
   HotelReview({
     required this.id,
@@ -327,6 +407,7 @@ class HotelReview {
     this.hotelName,
     this.hotelImage,
     this.images = const [],
+    this.mine = false,
   });
 
   final String id;
@@ -337,6 +418,7 @@ class HotelReview {
   final String? hotelName;
   final String? hotelImage;
   final List<String> images;
+  final bool mine;
 
   factory HotelReview.fromJson(Map<String, dynamic> j) => HotelReview(
         id: j['id'] as String,
@@ -347,7 +429,44 @@ class HotelReview {
         hotelName: j['hotelName'] as String?,
         hotelImage: j['hotelImage'] as String?,
         images: (j['images'] as List?)?.whereType<String>().toList() ?? const [],
+        mine: j['mine'] == true,
       );
+}
+
+/// One restaurant post with all comments underneath (Facebook-style).
+class HotelReviewPost {
+  HotelReviewPost({
+    required this.hotelId,
+    required this.name,
+    required this.image,
+    required this.rating,
+    required this.comments,
+  });
+
+  final String hotelId;
+  final String name;
+  final String image;
+  final double rating;
+  final List<HotelReview> comments;
+
+  int get reviewCount => comments.length;
+
+  List<String> get allPhotos {
+    final seen = <String>{};
+    final out = <String>[];
+    if (image.isNotEmpty) {
+      seen.add(image);
+      out.add(image);
+    }
+    for (final c in comments) {
+      for (final src in c.images) {
+        if (src.isEmpty || seen.contains(src)) continue;
+        seen.add(src);
+        out.add(src);
+      }
+    }
+    return out;
+  }
 }
 
 class MeState {

@@ -113,7 +113,7 @@ class DishCard extends StatelessWidget {
       color: LuxColors.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(LuxColors.radiusLg),
-        side: const BorderSide(color: LuxColors.line),
+        side: BorderSide(color: LuxColors.line),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -150,7 +150,7 @@ class DishCard extends StatelessWidget {
                             hotelName,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
                               color: LuxColors.muted,
                             ),
@@ -193,7 +193,7 @@ class DishCard extends StatelessWidget {
                 child: InkWell(
                   onTap: onAdd,
                   borderRadius: BorderRadius.circular(LuxColors.radiusMd),
-                  child: const SizedBox(
+                  child: SizedBox(
                     width: 36,
                     height: 36,
                     child: Icon(Icons.add, size: 18, color: LuxColors.primaryInk),
@@ -238,7 +238,7 @@ class RestaurantCard extends StatelessWidget {
         color: LuxColors.surface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(LuxColors.radiusLg),
-          side: const BorderSide(color: LuxColors.line),
+          side: BorderSide(color: LuxColors.line),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -265,7 +265,7 @@ class RestaurantCard extends StatelessWidget {
                             color: LuxColors.header.withValues(alpha: 0.8),
                             borderRadius: BorderRadius.circular(8),
                           ),
-                          child: const Text(
+                          child: Text(
                             'COMING SOON',
                             style: TextStyle(
                               fontSize: 11,
@@ -297,7 +297,7 @@ class RestaurantCard extends StatelessWidget {
                         comingSoon ? 'Coming soon' : description,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 14,
                           color: LuxColors.muted,
                         ),
@@ -307,7 +307,7 @@ class RestaurantCard extends StatelessWidget {
                       const SizedBox(height: 10),
                       Text(
                         kindLabel!,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
                           color: LuxColors.muted,
                         ),
@@ -317,7 +317,7 @@ class RestaurantCard extends StatelessWidget {
                     Row(
                       children: [
                         if (rating != null) ...[
-                          const Icon(Icons.star, size: 16, color: LuxColors.star),
+                          Icon(Icons.star, size: 16, color: LuxColors.star),
                           const SizedBox(width: 4),
                           Text(
                             rating!.toStringAsFixed(1),
@@ -330,7 +330,7 @@ class RestaurantCard extends StatelessWidget {
                             address,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
                               color: LuxColors.muted,
                             ),
@@ -407,7 +407,7 @@ class MenuRow extends StatelessWidget {
                     description,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12, color: LuxColors.muted),
+                    style: TextStyle(fontSize: 12, color: LuxColors.muted),
                   ),
                 ],
                 const SizedBox(height: 4),
@@ -497,7 +497,7 @@ class PromoCard extends StatelessWidget {
                 if (imageUrl.isNotEmpty)
                   LuxNetworkImage(url: imageUrl)
                 else
-                  const ColoredBox(color: LuxColors.header),
+                  ColoredBox(color: LuxColors.header),
                 const DecoratedBox(
                   decoration: BoxDecoration(
                     gradient: LinearGradient(

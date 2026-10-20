@@ -26,12 +26,12 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   final _ordersKey = GlobalKey<OrdersScreenState>();
   StreamSubscription<Uri>? _linkSub;
 
-  static const _tabs = [
-    _Tab(Icons.home_outlined, Icons.home, 'Home'),
-    _Tab(Icons.star_outline, Icons.star, 'Reviews'),
-    _Tab(Icons.assignment_outlined, Icons.assignment, 'Orders'),
-    _Tab(Icons.favorite_border, Icons.favorite, 'Favorites'),
-    _Tab(Icons.shopping_cart_outlined, Icons.shopping_cart, 'Cart'),
+  static const _tabIcons = [
+    (Icons.home_outlined, Icons.home, 'nav.home'),
+    (Icons.star_outline, Icons.star, 'nav.reviews'),
+    (Icons.assignment_outlined, Icons.assignment, 'nav.orders'),
+    (Icons.favorite_border, Icons.favorite, 'nav.favorites'),
+    (Icons.shopping_cart_outlined, Icons.shopping_cart, 'nav.cart'),
   ];
 
   @override
@@ -54,14 +54,19 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     if (uri.scheme != 'lux') return;
     if (uri.host == 'orders' || uri.pathSegments.contains('orders')) {
       setState(() => _index = 2);
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _ordersKey.currentState?.reload();
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
         final payment = uri.queryParameters['payment'];
+        if (!mounted) return;
+        final app = context.read<AppState>();
+        if (payment == 'paid') {
+          await app.clearCart();
+        }
+        _ordersKey.currentState?.reload();
         if (!mounted || payment == null) return;
         final msg = payment == 'paid'
             ? 'Payment successful'
             : payment == 'failed'
-                ? 'Payment failed'
+                ? 'Payment failed — your cart is unchanged'
                 : 'Payment still confirming — pull to refresh';
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
       });
@@ -74,6 +79,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     final app = context.read<AppState>();
     if (!app.signedIn) return;
     app.refreshMe();
+    app.refreshUnread();
     _ordersKey.currentState?.reload();
   }
 
@@ -84,12 +90,6 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  void _openCart() {
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const CartScreen()),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
@@ -98,6 +98,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       const ReviewsScreen(),
       OrdersScreen(key: _ordersKey),
       const FavoritesScreen(),
+      const CartScreen(),
     ];
 
     return Scaffold(
@@ -114,7 +115,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         ),
       ),
       bottomNavigationBar: Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           color: LuxColors.surface,
           border: Border(top: BorderSide(color: LuxColors.line)),
         ),
@@ -124,21 +125,19 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
             height: 64,
             child: Row(
               children: [
-                for (var i = 0; i < _tabs.length; i++)
+                for (var i = 0; i < _tabIcons.length; i++)
                   Expanded(
                     child: _NavItem(
-                      tab: _tabs[i],
-                      active: i < 4 ? _index == i : false,
+                      icon: _tabIcons[i].$1,
+                      activeIcon: _tabIcons[i].$2,
+                      label: state.t(_tabIcons[i].$3),
+                      active: _index == i,
                       badge: i == 2 && state.activeOrders > 0
                           ? '${state.activeOrders}'
                           : i == 4 && state.cartCount > 0
                               ? '${state.cartCount}'
                               : null,
                       onTap: () {
-                        if (i == 4) {
-                          _openCart();
-                          return;
-                        }
                         setState(() => _index = i);
                         if (i == 2) _ordersKey.currentState?.reload();
                       },
@@ -153,22 +152,19 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   }
 }
 
-class _Tab {
-  const _Tab(this.icon, this.activeIcon, this.label);
-  final IconData icon;
-  final IconData activeIcon;
-  final String label;
-}
-
 class _NavItem extends StatelessWidget {
   const _NavItem({
-    required this.tab,
+    required this.icon,
+    required this.activeIcon,
+    required this.label,
     required this.active,
     required this.onTap,
     this.badge,
   });
 
-  final _Tab tab;
+  final IconData icon;
+  final IconData activeIcon;
+  final String label;
   final bool active;
   final VoidCallback onTap;
   final String? badge;
@@ -184,7 +180,7 @@ class _NavItem extends StatelessWidget {
           Stack(
             clipBehavior: Clip.none,
             children: [
-              Icon(active ? tab.activeIcon : tab.icon, size: 22, color: color),
+              Icon(active ? activeIcon : icon, size: 22, color: color),
               if (badge != null)
                 Positioned(
                   right: -10,
@@ -197,7 +193,7 @@ class _NavItem extends StatelessWidget {
                     ),
                     child: Text(
                       badge!,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 10,
                         fontWeight: FontWeight.w700,
                         color: LuxColors.primaryInk,
@@ -209,7 +205,7 @@ class _NavItem extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            tab.label,
+            label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
