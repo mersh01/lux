@@ -107,6 +107,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       final url = result['checkoutUrl'] as String?;
       if (url != null && url.isNotEmpty) {
         final uri = Uri.parse(url);
+        // External browser so Chapa can redirect to lux:// and reopen the app.
         final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
         if (!ok && mounted) {
           setState(() => _error = 'Could not open payment page');
@@ -116,7 +117,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Complete payment in the browser, then check Orders'),
+            content: Text('Finish payment — Lux will reopen on Orders'),
           ),
         );
         Navigator.of(context).popUntil((r) => r.isFirst);

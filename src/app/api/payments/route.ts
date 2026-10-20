@@ -76,7 +76,11 @@ export async function POST(request: Request) {
       email: user.email,
       firstName: user.name.split(" ")[0] || "Guest",
       txRef: paymentRef,
-      returnUrl: `${appOrigin(request)}/api/payments/return?pay=${encodeURIComponent(paymentRef)}`,
+      returnUrl: paymentRef.startsWith("lux-app-")
+        ? `${appOrigin(request)}/api/payments/return/app?pay=${encodeURIComponent(paymentRef)}`
+        : paymentRef.startsWith("lux-tg-")
+          ? `${appOrigin(request)}/api/payments/return/telegram?pay=${encodeURIComponent(paymentRef)}`
+          : `${appOrigin(request)}/api/payments/return?pay=${encodeURIComponent(paymentRef)}`,
       callbackUrl: `${appOrigin(request)}/api/payments/webhook`,
       paymentOptions: chapaPaymentOptions(method),
     });

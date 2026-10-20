@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:app_links/app_links.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -18,8 +21,10 @@ class AppShell extends StatefulWidget {
   State<AppShell> createState() => _AppShellState();
 }
 
-class _AppShellState extends State<AppShell> {
+class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   int _index = 0;
+  final _ordersKey = GlobalKey<OrdersScreenState>();
+  StreamSubscription<Uri>? _linkSub;
 
   static const _tabs = [
     _Tab(Icons.home_outlined, Icons.home, 'Home'),
@@ -29,18 +34,72 @@ class _AppShellState extends State<AppShell> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _listenDeepLinks();
+  }
+
+  Future<void> _listenDeepLinks() async {
+    final links = AppLinks();
+    try {
+      final initial = await links.getInitialLink();
+      if (initial != null) _handleDeepLink(initial);
+    } catch (_) {}
+    _linkSub = links.uriLinkStream.listen(_handleDeepLink);
+  }
+
+  void _handleDeepLink(Uri uri) {
+    if (uri.scheme != 'lux') return;
+    if (uri.host == 'orders' || uri.pathSegments.contains('orders')) {
+      setState(() => _index = 2);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _ordersKey.currentState?.reload();
+        final payment = uri.queryParameters['payment'];
+        if (!mounted || payment == null) return;
+        final msg = payment == 'paid'
+            ? 'Payment successful'
+            : payment == 'failed'
+                ? 'Payment failed'
+                : 'Payment still confirming — pull to refresh';
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+      });
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed || !mounted) return;
+    final app = context.read<AppState>();
+    if (!app.signedIn) return;
+    app.refreshMe();
+    _ordersKey.currentState?.reload();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _linkSub?.cancel();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
     final pages = [
       const HomeScreen(),
       const ReviewsScreen(),
-      const OrdersScreen(),
+      OrdersScreen(key: _ordersKey),
       const FavoritesScreen(),
     ];
 
     return Scaffold(
       backgroundColor: LuxColors.bg,
-      body: pages[_index],
+      body: SafeArea(
+        bottom: false,
+        // Keep tabs alive so Orders can refresh after Chapa deep-link / resume.
+        child: IndexedStack(index: _index, children: pages),
+      ),
       floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
       floatingActionButton: state.cartCount > 0 && _index != -1
           ? Padding(
@@ -106,6 +165,7 @@ class _AppShellState extends State<AppShell> {
                           return;
                         }
                         setState(() => _index = i);
+                        if (i == 2) _ordersKey.currentState?.reload();
                       },
                     ),
                   ),
