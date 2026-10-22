@@ -122,10 +122,15 @@ export default function CheckoutPage() {
 
   useEffect(() => {
     if (!types.length) return;
+    // Respect the customer's explicit choice: only auto-select when the
+    // current type is not available (first load, or QR session drops
+    // delivery). Previously this forced dine-in on every change, so tapping
+    // takeaway in a table session immediately snapped back to dine-in.
+    if (types.includes(fulfillment as Fulfillment)) return;
     const prefer =
       tableSession && types.includes("dine-in")
         ? ("dine-in" as Fulfillment)
-        : (fulfillment as Fulfillment);
+        : undefined;
     const next = defaultOrderType(types, prefer);
     if (next && next !== fulfillment) setFulfillment(next);
   }, [types, fulfillment, tableSession]);

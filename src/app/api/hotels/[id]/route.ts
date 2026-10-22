@@ -1,7 +1,7 @@
 import { catchRoute, jsonError, readSession, requireSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { hotelAcceptsChannel, normalizeChannelsBody, stringifyOrderChannels } from "@/lib/orderChannels";
-import { hotelDto, hotelInclude } from "@/lib/serializers";
+import { hotelDto, hotelIdFor, hotelInclude } from "@/lib/serializers";
 import { coordsFromUrl, livePlace, viewerPlace, visibleInCity } from "@/lib/placeFilter";
 import { hotelActor } from "@/lib/hotelActor";
 import { assertPerm } from "@/lib/permissions";
@@ -48,7 +48,19 @@ export async function PATCH(request: Request, ctx: Ctx) {
         return jsonError("You can only edit your own hotel", 403);
       }
     } else if (session.role !== "admin" && hotel.ownerId !== session.id) {
-      return jsonError("You can only edit your own hotel", 403);
+      // The dashboard resolves an owner's hotel via the account's assigned
+      // hotelId (hotelIdFor) — a hotel can be assigned to an owner account
+      // whose id is not Hotel.ownerId. Allow the edit when this is the
+      // hotel assigned to their account, not just when they are ownerId.
+      const ownerUser = await prisma.user.findUnique({
+        where: { id: session.id },
+        select: { hotelId: true },
+      });
+      const assignedHotelId =
+        ownerUser?.hotelId ?? (await hotelIdFor(session.id, session.hotelId));
+      if (assignedHotelId !== id) {
+        return jsonError("You can only edit your own hotel", 403);
+      }
     }
     const body = (await request.json()) as Record<string, unknown>;
     const updated = await prisma.hotel.update({
