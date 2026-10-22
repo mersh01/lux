@@ -22,6 +22,17 @@ export async function GET(request: Request) {
     }
     const popular = searchParams.get("popular") === "1";
     const likedOnly = searchParams.get("liked") === "1";
+    const tableToken = searchParams.get("table") || "";
+
+    // If a valid table token is provided for this hotel, skip city filtering
+    let seatedAtHotel: string | null = null;
+    if (tableToken && hotelId) {
+      const seated = await prisma.diningTable.findFirst({
+        where: { token: tableToken, hotelId, active: true },
+        select: { id: true },
+      });
+      if (seated) seatedAtHotel = hotelId;
+    }
 
     // Favorites: return the signed-in user's liked dishes directly (skip city gate).
     if (likedOnly) {
@@ -77,11 +88,23 @@ export async function GET(request: Request) {
     const platform = await getSettings();
     const customerView = !session || session.role === "customer";
     const visible = items.filter((item) => {
-      if (!visibleInCity(viewer, item.hotel)) return false;
-      if (item.hotel.comingSoon && session?.role !== "hotel_owner" && session?.role !== "hotel_staff" && session?.role !== "admin") {
+      // Seated QR guests skip city GPS for this hotel's menu only.
+      const seatedHere = Boolean(seatedAtHotel && item.hotelId === seatedAtHotel);
+      if (!seatedHere && !visibleInCity(viewer, item.hotel)) return false;
+      if (
+        item.hotel.comingSoon &&
+        !seatedHere &&
+        session?.role !== "hotel_owner" &&
+        session?.role !== "hotel_staff" &&
+        session?.role !== "admin"
+      ) {
         return false;
       }
-      if (customerView && (platform.enableRestaurants === false || !venueOffersFood(item.hotel))) {
+      if (
+        customerView &&
+        !seatedHere &&
+        (platform.enableRestaurants === false || !venueOffersFood(item.hotel))
+      ) {
         return false;
       }
       return true;

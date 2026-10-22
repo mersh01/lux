@@ -20,6 +20,9 @@ type Rules = {
   enableDineIn: boolean;
   enableRestaurants: boolean;
   enableHotels: boolean;
+  promoPricePerDay: number;
+  promoMinDays: number;
+  promoMaxDays: number;
 };
 
 export default function AdminSettingsPage() {
@@ -159,6 +162,33 @@ export default function AdminSettingsPage() {
                   label={t("settings.cityRadius")}
                   value={form.cityRadiusKm}
                   onChange={(event) => setForm({ ...form, cityRadiusKm: Number(event.target.value) })}
+                />
+              </div>
+            </section>
+            <section>
+              <h2 className="text-lg font-semibold tracking-tight">{t("promo.pricingTitle")}</h2>
+              <p className="mt-1 text-sm text-muted">{t("promo.pricingHelp")}</p>
+              <div className="mt-4 grid gap-3 md:grid-cols-3">
+                <Field
+                  type="number"
+                  min={1}
+                  label={t("promo.pricePerDay")}
+                  value={form.promoPricePerDay ?? 50}
+                  onChange={(event) => setForm({ ...form, promoPricePerDay: Number(event.target.value) })}
+                />
+                <Field
+                  type="number"
+                  min={1}
+                  label={t("promo.minDays")}
+                  value={form.promoMinDays ?? 1}
+                  onChange={(event) => setForm({ ...form, promoMinDays: Number(event.target.value) })}
+                />
+                <Field
+                  type="number"
+                  min={1}
+                  label={t("promo.maxDays")}
+                  value={form.promoMaxDays ?? 30}
+                  onChange={(event) => setForm({ ...form, promoMaxDays: Number(event.target.value) })}
                 />
               </div>
             </section>

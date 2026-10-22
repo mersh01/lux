@@ -45,6 +45,26 @@ export async function GET(request: Request) {
     return NextResponse.redirect(`${origin}/customer/orders`);
   }
 
+  // Promotion payments return to the hotel owner dashboard
+  if (txRef.startsWith("promo-")) {
+    const promoId = txRef.split("-")[1];
+    const verified = await verifyChapaWithRetry(txRef);
+    if (promoId && verified.ok) {
+      await prisma.promotion.updateMany({
+        where: { id: promoId },
+        data: { paymentStatus: "paid", active: true, paymentRef: txRef },
+      });
+    } else if (promoId && verified.failed) {
+      await prisma.promotion.updateMany({
+        where: { id: promoId },
+        data: { paymentStatus: "failed", paymentRef: txRef },
+      });
+    }
+    return NextResponse.redirect(
+      `${origin}/hotel/promotions?paid=${encodeURIComponent(promoId || "")}`,
+    );
+  }
+
   const channel = await resolveReturnChannel(txRef, searchParams.get("src"));
 
   const verified = await verifyChapaWithRetry(txRef);

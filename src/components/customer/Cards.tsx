@@ -272,7 +272,7 @@ export function SearchHits({
 }
 
 export function PromoStrip({ items }: { items: Promotion[] }) {
-  const { locale } = useApp();
+  const { locale, t } = useApp();
   if (!items.length) return null;
   return (
     <div className="no-scrollbar flex snap-x snap-mandatory gap-3 overflow-x-auto">
@@ -280,12 +280,12 @@ export function PromoStrip({ items }: { items: Promotion[] }) {
         const title = pickLocalized(locale, promo.title, promo.titleAm, promo.titleOm);
         const hotel = pickLocalized(locale, promo.hotelName ?? "", promo.hotelNameAm, promo.hotelNameOm);
         const body = pickLocalized(locale, promo.body, promo.bodyAm, promo.bodyOm);
-        return (
-          <Link
-            key={promo.id}
-            href={promo.href}
-            className="relative h-52 w-[88vw] max-w-[400px] shrink-0 snap-start overflow-hidden rounded-lg shadow-lg md:h-60 md:w-[360px]"
-          >
+        const isEvent = promo.type === "event" && Boolean(promo.eventLink);
+        const label = promo.linkLabel?.trim() || (isEvent ? t("promo.typeEvent") : "");
+        const className =
+          "relative h-52 w-[88vw] max-w-[400px] shrink-0 snap-start overflow-hidden rounded-lg shadow-lg md:h-60 md:w-[360px]";
+        const content = (
+          <>
             {promo.image ? (
               <img src={promo.image} alt="" className="absolute inset-0 h-full w-full object-cover" />
             ) : (
@@ -296,10 +296,39 @@ export function PromoStrip({ items }: { items: Promotion[] }) {
               className="relative z-10 flex h-full flex-col justify-end p-4 text-white"
               style={{ textShadow: "0 1px 2px rgba(0,0,0,0.9), 0 8px 20px rgba(0,0,0,0.65)" }}
             >
-              {hotel ? <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white">{hotel}</p> : null}
+              {hotel ? (
+                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white">{hotel}</p>
+              ) : isEvent ? (
+                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white">
+                  {t("promo.typeEvent")}
+                </p>
+              ) : null}
               <p className="mt-1 text-lg font-semibold leading-tight tracking-tight">{title}</p>
               {body ? <p className="mt-1 line-clamp-2 text-sm text-white/95">{body}</p> : null}
+              {label ? (
+                <span className="mt-3 inline-flex w-fit rounded-md bg-primary px-3 py-1.5 text-xs font-bold text-primary-ink">
+                  {label}
+                </span>
+              ) : null}
             </div>
+          </>
+        );
+        if (isEvent) {
+          return (
+            <a
+              key={promo.id}
+              href={promo.eventLink}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={className}
+            >
+              {content}
+            </a>
+          );
+        }
+        return (
+          <Link key={promo.id} href={promo.href} className={className}>
+            {content}
           </Link>
         );
       })}

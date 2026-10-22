@@ -236,7 +236,7 @@ export function orderDto(order: {
 
 export function promoDto(row: {
   id: string;
-  hotelId: string;
+  hotelId?: string | null;
   menuItemId?: string | null;
   title: string;
   titleAm: string;
@@ -248,13 +248,33 @@ export function promoDto(row: {
   active: boolean;
   startsAt?: Date | string;
   endsAt?: Date | string;
-  hotel?: { name: string; nameAm: string; nameOm: string; image?: string };
+  type?: string;
+  eventLink?: string;
+  linkLabel?: string;
+  paymentStatus?: string;
+  paidAmount?: number;
+  creatorRole?: string;
+  hotel?: { name: string; nameAm: string; nameOm: string; image?: string } | null;
   menuItem?: { id: string; name: string; image?: string | null } | null;
 }): Promotion {
   const menuItemId = row.menuItemId || row.menuItem?.id || undefined;
+  const promoType = (row.type || "restaurant") as Promotion["type"];
+  
+  // Compute href based on type
+  let href: string;
+  if (promoType === "event" && row.eventLink) {
+    href = row.eventLink;
+  } else if (menuItemId) {
+    href = `/customer/items/${menuItemId}`;
+  } else if (row.hotelId) {
+    href = `/customer/restaurants/${row.hotelId}`;
+  } else {
+    href = "/";
+  }
+
   return {
     id: row.id,
-    hotelId: row.hotelId,
+    hotelId: row.hotelId || undefined,
     hotelName: row.hotel?.name,
     hotelNameAm: row.hotel?.nameAm,
     hotelNameOm: row.hotel?.nameOm,
@@ -270,9 +290,13 @@ export function promoDto(row: {
     active: row.active,
     startsAt: row.startsAt ? new Date(row.startsAt).toISOString() : "",
     endsAt: row.endsAt ? new Date(row.endsAt).toISOString() : "",
-    href: menuItemId
-      ? `/customer/items/${menuItemId}`
-      : `/customer/restaurants/${row.hotelId}`,
+    href,
+    type: promoType,
+    eventLink: row.eventLink || undefined,
+    linkLabel: row.linkLabel || undefined,
+    paymentStatus: (row.paymentStatus || "free") as Promotion["paymentStatus"],
+    paidAmount: row.paidAmount ?? 0,
+    creatorRole: row.creatorRole || "admin",
   };
 }
 

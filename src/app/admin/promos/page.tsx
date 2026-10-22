@@ -5,11 +5,11 @@ import { PromoMenuFields } from "@/components/admin/PromoMenuFields";
 import { AppHeader } from "@/components/layout/AppShell";
 import { Button } from "@/components/ui/Button";
 import { DataPagination, DataTable, DataTableToolbar, type DataColumn, type DataFilter } from "@/components/ui/DataTable";
-import { Field, ImageField, TextAreaField } from "@/components/ui/Fields";
+import { Field, ImageField, SelectField, TextAreaField } from "@/components/ui/Fields";
 import { Modal } from "@/components/ui/Modal";
 import { api } from "@/lib/api";
 import { errorText } from "@/lib/errorText";
-import { pickLocalized } from "@/lib/i18n";
+import { pickLocalized, type MsgKey } from "@/lib/i18n";
 import { useApp, useQuery } from "@/lib/store";
 import type { Hotel, Promotion } from "@/lib/types";
 import { useDataTable } from "@/lib/useDataTable";
@@ -44,15 +44,42 @@ function isLive(promo: Promotion) {
   return promo.active && new Date(promo.startsAt).getTime() <= now && new Date(promo.endsAt).getTime() >= now;
 }
 
+function typeLabelKey(type: Promotion["type"]): MsgKey {
+  if (type === "event") return "promo.typeEvent";
+  if (type === "menu") return "promo.typeMenu";
+  return "promo.typeRestaurant";
+}
+
+function paymentLabel(promo: Promotion, t: (k: MsgKey, vars?: Record<string, string | number>) => string) {
+  if (promo.paymentStatus === "pending") return t("promo.payPending");
+  if (promo.paymentStatus === "failed") return t("promo.payFailed");
+  if (promo.paymentStatus === "paid") return t("promo.amountPaid", { amount: String(promo.paidAmount || 0) });
+  return t("promo.payFree");
+}
+
+function statusLabel(promo: Promotion, t: (k: MsgKey) => string) {
+  const now = Date.now();
+  if (promo.paymentStatus === "pending") return t("promo.payPending");
+  if (promo.paymentStatus === "failed") return t("promo.payFailed");
+  if (promo.active && new Date(promo.endsAt).getTime() < now) return t("promo.expired");
+  if (isLive(promo)) return t("promo.live");
+  if (promo.active) return t("promo.scheduled");
+  return t("promo.off");
+}
+
+type PromoType = Promotion["type"];
+
 export default function AdminPromosPage() {
   const { locale, t } = useApp();
   const { data: promos, reload } = useQuery<Promotion[]>("/api/promotions?all=1");
   const { data: hotels } = useQuery<Hotel[]>("/api/hotels");
   const [image, setImage] = useState("");
+  const [promoType, setPromoType] = useState<PromoType>("restaurant");
   const [error, setError] = useState<string | null>(null);
   const [showAdd, setShowAdd] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editImage, setEditImage] = useState("");
+  const [editType, setEditType] = useState<PromoType>("restaurant");
   const [rowError, setRowError] = useState<string | null>(null);
 
   const filters: DataFilter[] = useMemo(
@@ -66,11 +93,32 @@ export default function AdminPromosPage() {
         })),
       },
       {
+        id: "type",
+        label: t("promo.type"),
+        options: [
+          { value: "restaurant", label: t("promo.typeRestaurant") },
+          { value: "menu", label: t("promo.typeMenu") },
+          { value: "event", label: t("promo.typeEvent") },
+        ],
+      },
+      {
+        id: "payment",
+        label: t("promo.payment"),
+        options: [
+          { value: "free", label: t("promo.payFree") },
+          { value: "pending", label: t("promo.payPending") },
+          { value: "paid", label: t("promo.live") },
+          { value: "failed", label: t("promo.payFailed") },
+        ],
+      },
+      {
         id: "status",
         label: t("list.status"),
         options: [
-          { value: "live", label: t("promo.active") },
-          { value: "off", label: t("comingSoon") },
+          { value: "live", label: t("promo.live") },
+          { value: "scheduled", label: t("promo.scheduled") },
+          { value: "expired", label: t("promo.expired") },
+          { value: "off", label: t("promo.off") },
         ],
       },
     ],
@@ -87,19 +135,33 @@ export default function AdminPromosPage() {
         promo.titleOm,
         promo.hotelName,
         promo.body,
+        promo.eventLink,
+        promo.type,
+        promo.paymentStatus,
       ]
         .join(" ")
         .toLowerCase()
         .includes(q),
     filterFn: (promo, active) => {
       if (active.hotel && promo.hotelId !== active.hotel) return false;
+      if (active.type && promo.type !== active.type) return false;
+      if (active.payment && (promo.paymentStatus || "free") !== active.payment) return false;
       if (active.status === "live" && !isLive(promo)) return false;
-      if (active.status === "off" && isLive(promo)) return false;
+      if (active.status === "scheduled") {
+        const now = Date.now();
+        if (!(promo.active && new Date(promo.startsAt).getTime() > now)) return false;
+      }
+      if (active.status === "expired") {
+        if (!(promo.active && new Date(promo.endsAt).getTime() < Date.now())) return false;
+      }
+      if (active.status === "off" && (promo.active || isLive(promo))) return false;
       return true;
     },
     getSortValue: (promo, id) => {
       if (id === "title") return pickLocalized(locale, promo.title, promo.titleAm, promo.titleOm);
       if (id === "hotel") return pickLocalized(locale, promo.hotelName ?? "", promo.hotelNameAm, promo.hotelNameOm);
+      if (id === "type") return promo.type;
+      if (id === "payment") return promo.paymentStatus || "free";
       if (id === "starts") return new Date(promo.startsAt).getTime();
       if (id === "ends") return new Date(promo.endsAt).getTime();
       return Number(promo.active);
@@ -123,14 +185,26 @@ export default function AdminPromosPage() {
       ),
     },
     {
+      id: "type",
+      header: t("promo.type"),
+      sortable: true,
+      cell: (promo) => t(typeLabelKey(promo.type)),
+    },
+    {
       id: "hotel",
       header: t("list.hotel"),
       sortable: true,
       cell: (promo) => (
         <div>
-          <p>{pickLocalized(locale, promo.hotelName ?? "", promo.hotelNameAm, promo.hotelNameOm) || "—"}</p>
-          {promo.menuItemName ? (
-            <p className="text-xs text-muted">{promo.menuItemName}</p>
+          <p>
+            {pickLocalized(locale, promo.hotelName ?? "", promo.hotelNameAm, promo.hotelNameOm) ||
+              (promo.type === "event" ? t("promo.typeEvent") : "—")}
+          </p>
+          {promo.menuItemName ? <p className="text-xs text-muted">{promo.menuItemName}</p> : null}
+          {promo.eventLink ? (
+            <p className="truncate text-xs text-muted" title={promo.eventLink}>
+              {promo.eventLink}
+            </p>
           ) : null}
         </div>
       ),
@@ -138,10 +212,23 @@ export default function AdminPromosPage() {
     { id: "starts", header: t("promo.starts"), sortable: true, cell: (promo) => formatWhen(promo.startsAt) },
     { id: "ends", header: t("promo.ends"), sortable: true, cell: (promo) => formatWhen(promo.endsAt) },
     {
+      id: "payment",
+      header: t("promo.payment"),
+      sortable: true,
+      cell: (promo) => (
+        <div>
+          <p>{paymentLabel(promo, t)}</p>
+          {promo.creatorRole === "hotel_owner" ? (
+            <p className="text-xs text-muted">{promo.creatorRole}</p>
+          ) : null}
+        </div>
+      ),
+    },
+    {
       id: "status",
       header: t("list.status"),
       sortable: true,
-      cell: (promo) => (isLive(promo) ? t("promo.active") : t("comingSoon")),
+      cell: (promo) => statusLabel(promo, t),
     },
   ];
 
@@ -161,6 +248,7 @@ export default function AdminPromosPage() {
         addOpen={showAdd}
         onAddToggle={() => {
           setError(null);
+          setPromoType("restaurant");
           setShowAdd((value) => !value);
         }}
       />
@@ -177,8 +265,15 @@ export default function AdminPromosPage() {
               await api("/api/promotions", {
                 method: "POST",
                 body: JSON.stringify({
-                  hotelId: String(form.get("hotelId")),
-                  menuItemId: String(form.get("menuItemId") || "") || null,
+                  type: promoType,
+                  hotelId:
+                    promoType === "event"
+                      ? String(form.get("hotelId") || "") || null
+                      : String(form.get("hotelId")),
+                  menuItemId:
+                    promoType === "menu" || promoType === "restaurant"
+                      ? String(form.get("menuItemId") || "") || null
+                      : null,
                   title: String(form.get("title")),
                   titleAm: String(form.get("titleAm")),
                   titleOm: String(form.get("titleOm")),
@@ -189,6 +284,8 @@ export default function AdminPromosPage() {
                   startsAt: fromDatetimeLocal(form.get("startsAt")),
                   endsAt: fromDatetimeLocal(form.get("endsAt")),
                   active: form.get("active") === "on",
+                  eventLink: promoType === "event" ? String(form.get("eventLink") || "") : "",
+                  linkLabel: promoType === "event" ? String(form.get("linkLabel") || "") : "",
                 }),
               });
               setImage("");
@@ -200,7 +297,31 @@ export default function AdminPromosPage() {
             }
           }}
         >
-          <PromoMenuFields hotels={hotels ?? []} />
+          <SelectField
+            label={t("promo.type")}
+            value={promoType}
+            onChange={(event) => setPromoType(event.target.value as PromoType)}
+          >
+            <option value="restaurant">{t("promo.typeRestaurant")}</option>
+            <option value="menu">{t("promo.typeMenu")}</option>
+            <option value="event">{t("promo.typeEvent")}</option>
+          </SelectField>
+          {promoType === "event" ? (
+            <>
+              <Field name="eventLink" type="url" label={t("promo.eventLink")} required placeholder="https://" />
+              <Field name="linkLabel" label={t("promo.linkLabel")} placeholder="View Event" />
+              <SelectField name="hotelId" label={`${t("promo.hotel")} (optional)`}>
+                <option value="">{t("promo.typeEvent")}</option>
+                {(hotels ?? []).map((hotel) => (
+                  <option key={hotel.id} value={hotel.id}>
+                    {pickLocalized(locale, hotel.name, hotel.nameAm, hotel.nameOm)}
+                  </option>
+                ))}
+              </SelectField>
+            </>
+          ) : (
+            <PromoMenuFields hotels={hotels ?? []} />
+          )}
           <Field name="title" label={t("hotel.promoTitle")} required />
           <Field name="titleAm" label="Amharic title" />
           <Field name="titleOm" label="Afaan Oromoo title" />
@@ -236,6 +357,27 @@ export default function AdminPromosPage() {
         expandedId={editingId}
         actions={(promo) => (
           <div className="flex flex-wrap justify-end gap-2">
+            {promo.paymentStatus === "pending" || promo.paymentStatus === "failed" ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={async () => {
+                  setRowError(null);
+                  try {
+                    await api(`/api/promotions/${promo.id}`, {
+                      method: "PATCH",
+                      body: JSON.stringify({ approve: true }),
+                    });
+                    await reload();
+                  } catch (err) {
+                    setRowError(errorText(err, t));
+                  }
+                }}
+              >
+                {t("promo.approve")}
+              </Button>
+            ) : null}
             <Button
               type="button"
               size="sm"
@@ -245,6 +387,7 @@ export default function AdminPromosPage() {
                 else {
                   setEditingId(promo.id);
                   setEditImage(promo.image || "");
+                  setEditType(promo.type || "restaurant");
                   setRowError(null);
                 }
               }}
@@ -276,8 +419,15 @@ export default function AdminPromosPage() {
                 await api(`/api/promotions/${promo.id}`, {
                   method: "PATCH",
                   body: JSON.stringify({
-                    hotelId: String(form.get("hotelId")),
-                    menuItemId: String(form.get("menuItemId") || "") || null,
+                    type: editType,
+                    hotelId:
+                      editType === "event"
+                        ? String(form.get("hotelId") || "") || null
+                        : String(form.get("hotelId")),
+                    menuItemId:
+                      editType === "menu" || editType === "restaurant"
+                        ? String(form.get("menuItemId") || "") || null
+                        : null,
                     title: String(form.get("title")),
                     titleAm: String(form.get("titleAm")),
                     titleOm: String(form.get("titleOm")),
@@ -288,6 +438,8 @@ export default function AdminPromosPage() {
                     startsAt: fromDatetimeLocal(form.get("startsAt")),
                     endsAt: fromDatetimeLocal(form.get("endsAt")),
                     active: form.get("active") === "on",
+                    eventLink: editType === "event" ? String(form.get("eventLink") || "") : "",
+                    linkLabel: editType === "event" ? String(form.get("linkLabel") || "") : "",
                   }),
                 });
                 setEditingId(null);
@@ -297,12 +449,46 @@ export default function AdminPromosPage() {
               }
             }}
           >
-            <PromoMenuFields
-              key={`${promo.id}:${promo.hotelId}:${promo.menuItemId || ""}`}
-              hotels={hotels ?? []}
-              defaultHotelId={promo.hotelId}
-              defaultMenuItemId={promo.menuItemId || ""}
-            />
+            <SelectField
+              label={t("promo.type")}
+              value={editType}
+              onChange={(event) => setEditType(event.target.value as PromoType)}
+            >
+              <option value="restaurant">{t("promo.typeRestaurant")}</option>
+              <option value="menu">{t("promo.typeMenu")}</option>
+              <option value="event">{t("promo.typeEvent")}</option>
+            </SelectField>
+            {editType === "event" ? (
+              <>
+                <Field
+                  name="eventLink"
+                  type="url"
+                  label={t("promo.eventLink")}
+                  defaultValue={promo.eventLink || ""}
+                  required
+                />
+                <Field
+                  name="linkLabel"
+                  label={t("promo.linkLabel")}
+                  defaultValue={promo.linkLabel || ""}
+                />
+                <SelectField name="hotelId" label={`${t("promo.hotel")} (optional)`} defaultValue={promo.hotelId || ""}>
+                  <option value="">{t("promo.typeEvent")}</option>
+                  {(hotels ?? []).map((hotel) => (
+                    <option key={hotel.id} value={hotel.id}>
+                      {pickLocalized(locale, hotel.name, hotel.nameAm, hotel.nameOm)}
+                    </option>
+                  ))}
+                </SelectField>
+              </>
+            ) : (
+              <PromoMenuFields
+                key={`${promo.id}:${promo.hotelId}:${promo.menuItemId || ""}`}
+                hotels={hotels ?? []}
+                defaultHotelId={promo.hotelId}
+                defaultMenuItemId={promo.menuItemId || ""}
+              />
+            )}
             <Field name="title" label={t("hotel.promoTitle")} defaultValue={promo.title} required />
             <Field name="titleAm" label="Amharic title" defaultValue={promo.titleAm} />
             <Field name="titleOm" label="Afaan Oromoo title" defaultValue={promo.titleOm} />
@@ -329,8 +515,8 @@ export default function AdminPromosPage() {
             start={table.start}
             end={table.end}
             onPage={table.setPage}
-          pageSize={table.pageSize}
-          onPageSize={table.setPageSize}
+            pageSize={table.pageSize}
+            onPageSize={table.setPageSize}
           />
         }
       />

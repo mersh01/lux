@@ -93,6 +93,7 @@ function navFor(
       { href: "/hotel/staff", label: t("nav.staff"), icon: Users },
     ];
     if (role === "hotel_owner") {
+      items.push({ href: "/hotel/promotions", label: t("nav.promos"), icon: Megaphone });
       items.push({ href: "/hotel/settings", label: t("nav.settings"), icon: Settings });
     }
     return items.filter((item) => {

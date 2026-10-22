@@ -37,7 +37,7 @@ export default function RestaurantPage() {
     `/api/hotels/${params.id}${tableToken ? `?table=${tableToken}` : ""}${geo}`,
   );
   const { data: menu, reload: reloadMenu } = useQuery<MenuItem[]>(
-    `/api/menu?hotelId=${params.id}${coords ? `&lat=${coords.lat}&lng=${coords.lng}` : ""}`,
+    `/api/menu?hotelId=${params.id}${tableToken ? `&table=${tableToken}` : ""}${coords ? `&lat=${coords.lat}&lng=${coords.lng}` : ""}`,
   );
   const { data: platform } = useQuery<PlatformFlags>("/api/settings");
   const showStay = platform?.enableHotels !== false && (!hotel || venueOffersStay(hotel));

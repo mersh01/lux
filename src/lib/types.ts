@@ -125,11 +125,10 @@ export interface ReviewHub {
 
 export interface Promotion {
   id: string;
-  hotelId: string;
+  hotelId?: string;
   hotelName?: string;
   hotelNameAm?: string;
   hotelNameOm?: string;
-  /** When set, tapping the promo opens / orders this dish. */
   menuItemId?: string;
   menuItemName?: string;
   title: string;
@@ -143,6 +142,18 @@ export interface Promotion {
   startsAt: string;
   endsAt: string;
   href: string;
+  /** Promotion type */
+  type: "restaurant" | "event" | "menu";
+  /** External URL for event promotions */
+  eventLink?: string;
+  /** Button label for events */
+  linkLabel?: string;
+  /** Payment status for owner-created promos */
+  paymentStatus?: "free" | "pending" | "paid" | "failed";
+  /** Amount paid */
+  paidAmount?: number;
+  /** Who created */
+  creatorRole?: string;
 }
 
 export interface MenuItem {

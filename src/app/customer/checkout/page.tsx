@@ -14,7 +14,7 @@ import {
 } from "@/lib/fulfillment";
 import { formatMoney } from "@/lib/format";
 import { isMsgKey, pickLocalized } from "@/lib/i18n";
-import { platformDeliveryFee } from "@/lib/settings";
+import { DEFAULT_SETTINGS, platformDeliveryFee } from "@/lib/settings";
 import { useApp, useQuery } from "@/lib/store";
 import type { OrderType } from "@/lib/types";
 import { useEffect, useMemo, useState } from "react";
@@ -148,16 +148,8 @@ export default function CheckoutPage() {
     for (const lines of Object.values(grouped)) {
       const sub = lines.reduce((sum, line) => sum + (line.item?.price ?? 0) * line.quantity, 0);
       fee += platformDeliveryFee(sub, "delivery", lines[0]?.deliveryMode, {
-        claimRangeKm: 15,
-        cityRadiusKm: 40,
-        riderPayMin: 35,
-        riderPayPercent: 12,
+        ...DEFAULT_SETTINGS,
         deliveryFeePercent: feePct,
-        enableDelivery: true,
-        enablePickup: true,
-        enableDineIn: true,
-        enableRestaurants: true,
-        enableHotels: true,
       });
     }
     return { fee, grand: cartTotal + fee };

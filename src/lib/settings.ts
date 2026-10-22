@@ -12,6 +12,10 @@ export const DEFAULT_SETTINGS = {
   /** Product verticals — when off, customers don't see that side of Lux. */
   enableRestaurants: true,
   enableHotels: true,
+  /** Promotion pricing — what restaurant owners pay for self-service promotions. */
+  promoPricePerDay: 50,
+  promoMinDays: 1,
+  promoMaxDays: 30,
 };
 
 export type PlatformSettings = typeof DEFAULT_SETTINGS;
@@ -22,6 +26,9 @@ const NUMBER_KEYS = [
   "riderPayMin",
   "riderPayPercent",
   "deliveryFeePercent",
+  "promoPricePerDay",
+  "promoMinDays",
+  "promoMaxDays",
 ] as const satisfies readonly (keyof PlatformSettings)[];
 
 const BOOL_KEYS = [
@@ -122,7 +129,9 @@ export function parseSettingsBody(body: Record<string, unknown>) {
     next.claimRangeKm > 80 ||
     next.cityRadiusKm > 120 ||
     next.riderPayPercent > 50 ||
-    next.deliveryFeePercent > 50
+    next.deliveryFeePercent > 50 ||
+    next.promoMaxDays > 365 ||
+    next.promoMinDays > next.promoMaxDays
   ) {
     throw Object.assign(new Error("settings.invalid"), { status: 400 });
   }

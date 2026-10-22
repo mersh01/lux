@@ -85,7 +85,7 @@ model Hotel {
 
 model Promotion {
   id         String   @id @default(cuid())
-  hotelId    String
+  hotelId    String?
   /** Optional: deep-link promo to a specific dish (add / open that menu item). */
   menuItemId String?
   title      String
@@ -95,12 +95,27 @@ model Promotion {
   bodyAm     String   @default("")
   bodyOm     String   @default("")
   image      String   @default("")
-  active     Boolean  @default(true)
+  active     Boolean  @default(false)
   startsAt   DateTime @default(now())
   endsAt     DateTime @default(now())
   createdAt  DateTime @default(now())
 
-  hotel    Hotel     @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+  /** Promotion type: restaurant | event | menu */
+  type        String @default("restaurant")
+  /** External URL for event promotions */
+  eventLink   String @default("")
+  /** Button label for event link e.g. "View Event", "Book Now" */
+  linkLabel   String @default("")
+
+  /** Who created the promotion */
+  creatorId   String @default("")
+  creatorRole String @default("admin")
+  /** Payment tracking for hotel-owner self-service */
+  paymentStatus String @default("free")
+  paymentRef    String @default("")
+  paidAmount    Float  @default(0)
+
+  hotel    Hotel?    @relation(fields: [hotelId], references: [id], onDelete: Cascade)
   menuItem MenuItem? @relation(fields: [menuItemId], references: [id], onDelete: SetNull)
 }
 
