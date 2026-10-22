@@ -104,7 +104,22 @@ export default function ItemDetailsPage() {
             className="mt-8 w-full"
             icon={ShoppingCart}
             onClick={async () => {
-              await api("/api/cart", { method: "POST", body: JSON.stringify({ menuItemId: item.id, quantity: 1 }) });
+              // If the guest arrived via a table QR, forward the seated token so
+              // the cart city-gate is bypassed for this hotel's items.
+              let tableToken: string | undefined;
+              try {
+                const raw = sessionStorage.getItem("lux_table");
+                const parsed = raw ? (JSON.parse(raw) as { token?: string; hotelId?: string }) : null;
+                if (parsed?.token && (!parsed.hotelId || parsed.hotelId === item.hotelId)) {
+                  tableToken = parsed.token;
+                }
+              } catch {
+                /* no table session */
+              }
+              await api("/api/cart", {
+                method: "POST",
+                body: JSON.stringify({ menuItemId: item.id, quantity: 1, tableToken }),
+              });
               await refresh();
               router.push("/customer/cart");
             }}

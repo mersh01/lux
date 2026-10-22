@@ -38,7 +38,7 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     const session = await requireSession(["customer"]);
-    const body = (await request.json()) as { menuItemId?: string; quantity?: number };
+    const body = (await request.json()) as { menuItemId?: string; quantity?: number; tableToken?: string };
     if (!body.menuItemId) return jsonError("menuItemId is required", 400);
     const item = await prisma.menuItem.findUnique({
       where: { id: body.menuItemId },
@@ -46,8 +46,19 @@ export async function POST(request: Request) {
     });
     if (!item) return jsonError("Item not found", 404);
     if (item.hotel.comingSoon) return jsonError("comingSoon", 400);
-    const viewer = await viewerPlace(session.id);
-    if (!visibleInCity(viewer, item.hotel)) return jsonError("city.blocked", 400);
+    // Seated QR guest: a valid table token for this hotel bypasses the city gate,
+    // same as /api/menu?table= (GPS/profile pin may be stale or from another city).
+    const tableToken = body.tableToken?.trim() || "";
+    const seated = tableToken
+      ? await prisma.diningTable.findFirst({
+          where: { token: tableToken, hotelId: item.hotelId, active: true },
+          select: { id: true },
+        })
+      : null;
+    if (!seated) {
+      const viewer = await viewerPlace(session.id);
+      if (!visibleInCity(viewer, item.hotel)) return jsonError("city.blocked", 400);
+    }
     const quantity = Math.min(MAX_CART_QTY, Math.max(1, Number(body.quantity ?? 1)));
     const existing = await prisma.cartItem.findUnique({
       where: { userId_menuItemId: { userId: session.id, menuItemId: item.id } },

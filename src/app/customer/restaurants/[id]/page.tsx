@@ -80,7 +80,10 @@ export default function RestaurantPage() {
   }, [params.id, router, search]);
 
   async function add(item: MenuItem) {
-    await api("/api/cart", { method: "POST", body: JSON.stringify({ menuItemId: item.id, quantity: 1 }) });
+    await api("/api/cart", {
+      method: "POST",
+      body: JSON.stringify({ menuItemId: item.id, quantity: 1, tableToken: tableToken || undefined }),
+    });
     await refresh();
     toast(t("item.addToCart"));
   }
