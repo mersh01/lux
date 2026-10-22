@@ -130,18 +130,14 @@ export default function CheckoutPage() {
     if (next && next !== fulfillment) setFulfillment(next);
   }, [types, fulfillment, tableSession]);
 
-  if (cart.length === 0) {
-    return <EmptyState title={t("cart.empty")} body={t("cart.emptyBody")} />;
-  }
-
-  if (!types.length) {
-    return <EmptyState title={t("fulfill.none")} body={t("fulfill.noneBody")} />;
-  }
-
   const typeLabel = (id: OrderType) =>
     id === "delivery" ? t("fulfill.delivery") : id === "pickup" ? t("fulfill.pickup") : t("fulfill.dineIn");
 
   const feePct = rules?.deliveryFeePercent ?? 10;
+  // NOTE: this hook must stay above the early returns below — hooks cannot be
+  // called conditionally. When cart/types change between renders (cart loads,
+  // table session flips the allowed types), a hook below a return changes the
+  // hook count and React crashes the whole page ("couldn't load").
   const deliveryBreakdown = useMemo(() => {
     if (fulfillment !== "delivery") return { fee: 0, grand: cartTotal };
     let fee = 0;
@@ -154,6 +150,14 @@ export default function CheckoutPage() {
     }
     return { fee, grand: cartTotal + fee };
   }, [fulfillment, grouped, cartTotal, feePct]);
+
+  if (cart.length === 0) {
+    return <EmptyState title={t("cart.empty")} body={t("cart.emptyBody")} />;
+  }
+
+  if (!types.length) {
+    return <EmptyState title={t("fulfill.none")} body={t("fulfill.noneBody")} />;
+  }
 
   const showTypePicker = typeSelectionNeeded && step === 0;
   const showDetails = step === detailStep;
