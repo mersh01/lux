@@ -220,13 +220,15 @@ export async function POST(request: Request) {
     await prisma.promotion.update({ where: { id: created.id }, data: { paymentRef: txRef } });
 
     const origin = appOrigin(request);
+    // Return via /api/payments/return so Chapa can land without a session cookie;
+    // that route verifies + marks paid, then redirects to /hotel/promotions?paid=
     const checkoutUrl = await initializeChapa({
       amount,
       email: owner?.email || "owner@lux.app",
       firstName: owner?.name?.split(" ")[0] || "Owner",
       phone: owner?.phone || undefined,
       txRef,
-      returnUrl: `${origin}/hotel/promotions?paid=${created.id}`,
+      returnUrl: `${origin}/api/payments/return`,
       callbackUrl: `${origin}/api/payments/webhook`,
     });
 

@@ -9,7 +9,21 @@ import { Field, FormError } from "@/components/ui/Fields";
 import { LanguageSwitcher } from "@/components/layout/LanguageSwitcher";
 import { errorText } from "@/lib/errorText";
 import { useApp } from "@/lib/store";
-import { homePath } from "@/lib/types";
+import { homePath, type Role } from "@/lib/types";
+
+/** Honor ?next= for the signed-in role (e.g. /hotel/promotions?paid=… after Chapa). */
+function resolvePostLoginPath(role: Role, nextPath: string) {
+  if (!nextPath.startsWith("/") || nextPath.startsWith("//")) return homePath(role);
+  if (role === "customer" && (nextPath.startsWith("/q/") || nextPath.startsWith("/customer"))) {
+    return nextPath;
+  }
+  if ((role === "hotel_owner" || role === "hotel_staff") && nextPath.startsWith("/hotel")) {
+    return nextPath;
+  }
+  if (role === "admin" && nextPath.startsWith("/admin")) return nextPath;
+  if (role === "delivery" && nextPath.startsWith("/delivery")) return nextPath;
+  return homePath(role);
+}
 
 export default function WelcomePage() {
   return (
@@ -55,10 +69,7 @@ function WelcomeInner() {
     setInfo(null);
     try {
       const signedIn = await login(String(form.get("email")), String(form.get("password")));
-      const dest =
-        signedIn.role === "customer" && (nextPath.startsWith("/q/") || nextPath.startsWith("/customer"))
-          ? nextPath
-          : homePath(signedIn.role);
+      const dest = resolvePostLoginPath(signedIn.role, nextPath);
       router.push(dest);
     } catch (err) {
       setError(errorText(err, t));
@@ -84,11 +95,7 @@ function WelcomeInner() {
         setInfo(t("auth.passwordSentTelegram"));
         return;
       }
-      const dest =
-        result.role === "customer" && (nextPath.startsWith("/q/") || nextPath.startsWith("/customer"))
-          ? nextPath
-          : homePath(result.role);
-      router.push(dest);
+      router.push(resolvePostLoginPath(result.role, nextPath));
     } catch (err) {
       setError(errorText(err, t));
     } finally {

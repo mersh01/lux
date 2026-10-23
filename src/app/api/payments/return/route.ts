@@ -8,6 +8,7 @@ import {
 import { fulfillPaidOrders, markDigitalPaymentFailed } from "@/lib/fulfillPayment";
 import { appOrigin, verifyChapaWithRetry } from "@/lib/payment";
 import { prisma } from "@/lib/prisma";
+import { findPromoByPaymentRef, markPromoFailed, markPromoPaid } from "@/lib/promoPayment";
 import { telegramReturnHtml } from "@/lib/telegram/botLink";
 
 async function resolveReturnChannel(
@@ -45,23 +46,20 @@ export async function GET(request: Request) {
     return NextResponse.redirect(`${origin}/customer/orders`);
   }
 
-  // Promotion payments return to the hotel owner dashboard
+  // Promotion payments: verify without a session (Chapa return often drops cookies),
+  // then send the owner to the promotions page.
   if (txRef.startsWith("promo-")) {
-    const promoId = txRef.split("-")[1];
     const verified = await verifyChapaWithRetry(txRef);
-    if (promoId && verified.ok) {
-      await prisma.promotion.updateMany({
-        where: { id: promoId },
-        data: { paymentStatus: "paid", active: true, paymentRef: txRef },
-      });
-    } else if (promoId && verified.failed) {
-      await prisma.promotion.updateMany({
-        where: { id: promoId },
-        data: { paymentStatus: "failed", paymentRef: txRef },
-      });
+    let promoId = (await findPromoByPaymentRef(txRef))?.id || "";
+    if (verified.ok) {
+      const paid = await markPromoPaid(txRef);
+      promoId = paid?.id || promoId;
+    } else if (verified.failed) {
+      const failed = await markPromoFailed(txRef);
+      promoId = failed?.id || promoId;
     }
     return NextResponse.redirect(
-      `${origin}/hotel/promotions?paid=${encodeURIComponent(promoId || "")}`,
+      `${origin}/hotel/promotions?paid=${encodeURIComponent(promoId)}`,
     );
   }
 

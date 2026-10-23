@@ -107,6 +107,34 @@ function HotelPromotionsInner() {
     };
   }, [paidId, reload, t]);
 
+  // Re-check Chapa for any stuck pending/failed promos (e.g. paid before return-URL fix).
+  useEffect(() => {
+    if (!promos?.length || paidId) return;
+    const stuck = promos.filter(
+      (promo) => promo.paymentStatus === "pending" || promo.paymentStatus === "failed",
+    );
+    if (!stuck.length) return;
+    let cancelled = false;
+    void (async () => {
+      let changed = false;
+      for (const promo of stuck) {
+        try {
+          const next = await api<Promotion>(`/api/promotions/${promo.id}/pay`);
+          if (next.paymentStatus === "paid") changed = true;
+        } catch {
+          /* keep pending */
+        }
+      }
+      if (!cancelled && changed) {
+        setBanner(t("promo.paySuccess"));
+        await reload();
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [promos, paidId, reload, t]);
+
   async function payAgain(promo: Promotion) {
     setBusy(true);
     setError(null);

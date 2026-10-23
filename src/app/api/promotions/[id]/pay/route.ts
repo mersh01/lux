@@ -99,7 +99,7 @@ export async function POST(request: Request, ctx: Ctx) {
       firstName: owner?.name?.split(" ")[0] || "Owner",
       phone: owner?.phone || undefined,
       txRef,
-      returnUrl: `${origin}/hotel/promotions?paid=${promo.id}`,
+      returnUrl: `${origin}/api/payments/return`,
       callbackUrl: `${origin}/api/payments/webhook`,
     });
 

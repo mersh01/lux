@@ -497,11 +497,17 @@ export function Guard({
     allowGuestBrowse && allow.includes("customer") && !user && isCustomerBrowsePath(pathname);
   const denied = ready && !guestOk && (!user || !allow.includes(user.role));
 
+  const searchParams = useSearchParams();
   useEffect(() => {
     if (!denied) return;
-    const next = pathname && pathname !== "/" ? `/?next=${encodeURIComponent(pathname)}` : "/";
+    // Keep query string (e.g. ?paid=promoId after Chapa) so post-login verify still runs.
+    const full =
+      pathname && pathname !== "/"
+        ? `${pathname}${searchParams.toString() ? `?${searchParams.toString()}` : ""}`
+        : "";
+    const next = full ? `/?next=${encodeURIComponent(full)}` : "/";
     router.replace(next);
-  }, [denied, pathname, router]);
+  }, [denied, pathname, router, searchParams]);
 
   if (!ready || denied) {
     return (

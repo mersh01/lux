@@ -1,7 +1,7 @@
 import { catchRoute, jsonError } from "@/lib/auth";
 import { fulfillPaidOrders, markDigitalPaymentFailed } from "@/lib/fulfillPayment";
 import { verifyChapa, verifyChapaSignature } from "@/lib/payment";
-import { prisma } from "@/lib/prisma";
+import { findPromoByPaymentRef, markPromoFailed, markPromoPaid } from "@/lib/promoPayment";
 
 export async function POST(request: Request) {
   try {
@@ -17,22 +17,10 @@ export async function POST(request: Request) {
 
     // Handle promotion payments (promo-{id} or promo-{id}-{suffix} for retries)
     if (txRef.startsWith("promo-")) {
-      const parts = txRef.split("-");
-      const promoId = parts[1];
-      if (!promoId) return jsonError("Invalid promo payment ref", 400);
-      const promo = await prisma.promotion.findUnique({ where: { id: promoId } });
+      const promo = await findPromoByPaymentRef(txRef);
       if (!promo) return jsonError("Promotion not found", 404);
-      if (verified.ok) {
-        await prisma.promotion.update({
-          where: { id: promoId },
-          data: { paymentStatus: "paid", active: true, paymentRef: txRef },
-        });
-      } else if (verified.failed) {
-        await prisma.promotion.update({
-          where: { id: promoId },
-          data: { paymentStatus: "failed", paymentRef: txRef },
-        });
-      }
+      if (verified.ok) await markPromoPaid(txRef);
+      else if (verified.failed) await markPromoFailed(txRef);
       return Response.json({ ok: verified.ok });
     }
 
