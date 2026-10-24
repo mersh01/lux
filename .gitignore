@@ -13,3 +13,5 @@ public/uploads/*
 src/generated/prisma
 tsconfig.tsbuildinfo
 .vercel
+
+build-out.txt

@@ -497,17 +497,16 @@ export function Guard({
     allowGuestBrowse && allow.includes("customer") && !user && isCustomerBrowsePath(pathname);
   const denied = ready && !guestOk && (!user || !allow.includes(user.role));
 
-  const searchParams = useSearchParams();
   useEffect(() => {
     if (!denied) return;
     // Keep query string (e.g. ?paid=promoId after Chapa) so post-login verify still runs.
-    const full =
-      pathname && pathname !== "/"
-        ? `${pathname}${searchParams.toString() ? `?${searchParams.toString()}` : ""}`
-        : "";
+    // Read from window — avoid useSearchParams here so pages using RequireAuth
+    // can still prerender (Next requires Suspense around useSearchParams).
+    const qs = typeof window !== "undefined" ? window.location.search : "";
+    const full = pathname && pathname !== "/" ? `${pathname}${qs}` : "";
     const next = full ? `/?next=${encodeURIComponent(full)}` : "/";
     router.replace(next);
-  }, [denied, pathname, router, searchParams]);
+  }, [denied, pathname, router]);
 
   if (!ready || denied) {
     return (
