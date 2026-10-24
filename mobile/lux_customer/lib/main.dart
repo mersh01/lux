@@ -10,10 +10,15 @@ import 'screens/shell.dart';
 import 'state/app_state.dart';
 import 'theme.dart';
 
+const _productionApi = 'https://lux-smoky-sigma.vercel.app';
+
 String defaultApiBase() {
   if (Config.apiBase.isNotEmpty) {
     return Config.apiBase.replaceAll(RegExp(r'/$'), '');
   }
+  // Release APKs must hit production — 10.0.2.2 only works on the emulator
+  // and hangs forever ("Signing in…") on a real phone.
+  if (kReleaseMode) return _productionApi;
   if (!kIsWeb && Platform.isAndroid) {
     return 'http://10.0.2.2:3000';
   }

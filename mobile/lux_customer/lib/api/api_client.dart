@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -12,10 +13,15 @@ class ApiException implements Exception {
 }
 
 class ApiClient {
-  ApiClient({required this.baseUrl, this.token});
+  ApiClient({
+    required this.baseUrl,
+    this.token,
+    this.timeout = const Duration(seconds: 20),
+  });
 
   final String baseUrl;
   String? token;
+  final Duration timeout;
 
   Uri _uri(String path, [Map<String, String>? query]) {
     final base = baseUrl.replaceAll(RegExp(r'/$'), '');
@@ -35,31 +41,41 @@ class ApiClient {
     return h;
   }
 
+  Future<http.Response> _send(Future<http.Response> request) async {
+    try {
+      return await request.timeout(timeout);
+    } on TimeoutException {
+      throw ApiException(
+        'Server took too long to respond. Check your connection and try again.',
+      );
+    }
+  }
+
   Future<dynamic> get(String path, {Map<String, String>? query}) async {
-    final res = await http.get(_uri(path, query), headers: _headers());
+    final res = await _send(http.get(_uri(path, query), headers: _headers()));
     return _decode(res);
   }
 
   Future<dynamic> post(String path, {Object? body}) async {
-    final res = await http.post(
+    final res = await _send(http.post(
       _uri(path),
       headers: _headers(jsonBody: true),
       body: body == null ? null : jsonEncode(body),
-    );
+    ));
     return _decode(res);
   }
 
   Future<dynamic> patch(String path, {Object? body}) async {
-    final res = await http.patch(
+    final res = await _send(http.patch(
       _uri(path),
       headers: _headers(jsonBody: true),
       body: body == null ? null : jsonEncode(body),
-    );
+    ));
     return _decode(res);
   }
 
   Future<dynamic> delete(String path) async {
-    final res = await http.delete(_uri(path), headers: _headers());
+    final res = await _send(http.delete(_uri(path), headers: _headers()));
     return _decode(res);
   }
 

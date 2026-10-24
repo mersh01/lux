@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -232,12 +233,9 @@ class AppState extends ChangeNotifier {
     }) as Map<String, dynamic>;
     _applyMe(data);
     notifyListeners();
-    await Future.wait([
-      loadHotels(),
-      loadPopular(),
-      loadPromotions(),
-      refreshUnread(),
-    ]);
+    // Don't block the sign-in button on catalog loads — if one hangs,
+    // the user should already be inside the app.
+    unawaited(_loadSignedInCatalog());
   }
 
   Future<void> register({
@@ -259,12 +257,20 @@ class AppState extends ChangeNotifier {
     }) as Map<String, dynamic>;
     _applyMe(data);
     notifyListeners();
-    await Future.wait([
-      loadHotels(),
-      loadPopular(),
-      loadPromotions(),
-      refreshUnread(),
-    ]);
+    unawaited(_loadSignedInCatalog());
+  }
+
+  Future<void> _loadSignedInCatalog() async {
+    try {
+      await Future.wait([
+        loadHotels(),
+        loadPopular(),
+        loadPromotions(),
+        refreshUnread(),
+      ]);
+    } catch (_) {
+      // Soft-fail — home can refresh later.
+    }
   }
 
   Future<void> logout() async {
