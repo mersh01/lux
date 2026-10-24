@@ -7,21 +7,25 @@ import { Card, EmptyState, StatusBadge } from "@/components/ui/Primitives";
 import { DistanceChip } from "@/components/maps/DistanceChip";
 import { MapModal } from "@/components/maps/MapModal";
 import { api } from "@/lib/api";
+import { errorText } from "@/lib/errorText";
 import { pickLocalized } from "@/lib/i18n";
 import { useApp, useQuery } from "@/lib/store";
 import type { Order } from "@/lib/types";
 
 export default function DeliveryActivePage() {
-  const { refresh, locale, t } = useApp();
+  const { refresh, locale, t, requestLocation } = useApp();
   const { data: active, reload } = useQuery<Order[]>("/api/orders?active=1");
   const current = active ?? [];
   const [mapOrder, setMapOrder] = useState<Order | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [error, setError] = useState("");
 
   return (
     <>
       <div className="-mx-4 -mt-4 mb-4 lg:-mx-6">
         <AppHeader title={t("delivery.active")} />
       </div>
+      {error ? <p className="mb-3 text-sm font-medium text-primary">{error}</p> : null}
       {current.length === 0 ? (
         <EmptyState title={t("delivery.nothing")} body={t("delivery.nothingBody")} />
       ) : (
@@ -61,13 +65,24 @@ export default function DeliveryActivePage() {
               <Button
                 className="mt-2 w-full"
                 size="lg"
+                disabled={busyId === order.id}
                 onClick={async () => {
-                  await api(`/api/orders/${order.id}`, {
-                    method: "PATCH",
-                    body: JSON.stringify({ status: "completed" }),
-                  });
-                  await reload();
-                  await refresh();
+                  setError("");
+                  setBusyId(order.id);
+                  try {
+                    const point = await requestLocation();
+                    if (!point) throw new Error(t("delivery.needLocation"));
+                    await api(`/api/orders/${order.id}`, {
+                      method: "PATCH",
+                      body: JSON.stringify({ status: "completed", lat: point.lat, lng: point.lng }),
+                    });
+                    await reload();
+                    await refresh();
+                  } catch (err) {
+                    setError(errorText(err, t));
+                  } finally {
+                    setBusyId(null);
+                  }
                 }}
               >
                 {t("delivery.done")}

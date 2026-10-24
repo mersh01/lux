@@ -89,10 +89,6 @@ export default function RestaurantPage() {
   }
 
   async function like(item: MenuItem) {
-    if (!item.liked && item.canLike === false) {
-      toast(t("item.needOrderToLike"));
-      return;
-    }
     try {
       await api(`/api/menu/${item.id}/like`, { method: "POST" });
       await reloadMenu();

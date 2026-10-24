@@ -25,6 +25,7 @@ export type TelegramMessage = {
   from?: TelegramUser;
   text?: string;
   contact?: TelegramContact;
+  location?: { latitude: number; longitude: number };
 };
 
 export type TelegramCallbackQuery = {
@@ -44,7 +45,7 @@ type InlineButton =
   | { text: string; callback_data: string }
   | { text: string; url: string };
 type ReplyKeyboard = {
-  keyboard: { text: string; request_contact?: boolean }[][];
+  keyboard: { text: string; request_contact?: boolean; request_location?: boolean }[][];
   resize_keyboard?: boolean;
   one_time_keyboard?: boolean;
 };
@@ -129,6 +130,17 @@ export function phoneKeyboard(): ReplyKeyboard {
     keyboard: [[{ text: "Share my phone", request_contact: true }]],
     resize_keyboard: true,
     one_time_keyboard: true,
+  };
+}
+
+export function mainKeyboard(): ReplyKeyboard {
+  return {
+    keyboard: [
+      [{ text: "Restaurants" }, { text: "Cart" }],
+      [{ text: "Checkout" }, { text: "Pay" }, { text: "Status" }],
+      [{ text: "Cancel" }, { text: "Share location", request_location: true }],
+    ],
+    resize_keyboard: true,
   };
 }
 

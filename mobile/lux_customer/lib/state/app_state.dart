@@ -331,9 +331,6 @@ class AppState extends ChangeNotifier {
 
   Future<void> toggleLike(MenuItem item) async {
     if (!signedIn) throw ApiException('Please sign in');
-    if (!item.liked && !item.canLike) {
-      throw ApiException('Order this dish before you can like it.');
-    }
     await _api.post('/api/menu/${item.id}/like');
     MenuItem bump(MenuItem m) {
       if (m.id != item.id) return m;

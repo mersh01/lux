@@ -110,7 +110,6 @@ class FavoritesScreenState extends State<FavoritesScreen> {
                       imageUrl: item.image,
                       liked: item.liked,
                       likes: item.likes,
-                      canLike: item.canLike,
                       onOpen: () {},
                       onAdd: () async {
                         try {

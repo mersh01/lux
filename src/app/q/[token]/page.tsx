@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { AppHeader } from "@/components/layout/AppShell";
 import { Button } from "@/components/ui/Button";
@@ -13,9 +12,8 @@ type Lookup = { table: DiningTable; hotel: Hotel & { comingSoon?: boolean; accep
 export default function QrTablePage() {
   const params = useParams<{ token: string }>();
   const router = useRouter();
-  const { user, startGuest, t } = useApp();
+  const { user, t } = useApp();
   const { data, error, loading } = useQuery<Lookup>(`/api/tables?token=${params.token}`);
-  const [busy, setBusy] = useState(false);
 
   if (loading && !data) {
     return (
@@ -52,13 +50,7 @@ export default function QrTablePage() {
       router.push(href);
       return;
     }
-    setBusy(true);
-    try {
-      await startGuest(table.token);
-      router.push(href);
-    } catch {
-      setBusy(false);
-    }
+    router.push(`/?next=${encodeURIComponent(href)}`);
   }
 
   return (
@@ -73,8 +65,8 @@ export default function QrTablePage() {
           <h2 className="mt-2 text-3xl font-semibold tracking-tight">{t("qr.welcome", { name: place.name })}</h2>
           <p className="mt-3 text-lg font-medium">{table.label}</p>
           <p className="mt-2 text-sm leading-relaxed text-muted">{t("qr.body")}</p>
-          <Button className="mt-6 w-full" size="lg" disabled={busy} onClick={() => void openMenu()}>
-            {busy ? t("auth.loading") : t("qr.order")}
+          <Button className="mt-6 w-full" size="lg" onClick={() => void openMenu()}>
+            {user?.role === "customer" ? t("qr.order") : t("auth.signIn")}
           </Button>
         </div>
       </Card>

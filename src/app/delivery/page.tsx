@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AppHeader } from "@/components/layout/AppShell";
 import { Button } from "@/components/ui/Button";
 import { Card, EmptyState } from "@/components/ui/Primitives";
@@ -18,6 +18,10 @@ export default function DeliveryJobsPage() {
   const [mapOrder, setMapOrder] = useState<Order | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (coords) void reload();
+  }, [coords?.lat, coords?.lng, reload]);
 
   async function claim(order: Order) {
     setError("");

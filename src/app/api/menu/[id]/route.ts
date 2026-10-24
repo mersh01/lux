@@ -1,6 +1,5 @@
 import { catchRoute, jsonError, requireSession } from "@/lib/auth";
 import { requireHotelScope } from "@/lib/access";
-import { hasOrderedMenuItem } from "@/lib/menuLikeAccess";
 import { prisma } from "@/lib/prisma";
 import { menuDto } from "@/lib/serializers";
 import { viewerPlace, visibleInCity } from "@/lib/placeFilter";
@@ -25,8 +24,7 @@ export async function GET(_: Request, ctx: Ctx) {
     const liked = session
       ? Boolean(await prisma.menuLike.findUnique({ where: { userId_menuItemId: { userId: session.id, menuItemId: id } } }))
       : false;
-    const canLike = session ? await hasOrderedMenuItem(session.id, id) : false;
-    return Response.json(menuDto(item, liked, canLike));
+    return Response.json(menuDto(item, liked));
   } catch (error) {
     return catchRoute(error);
   }

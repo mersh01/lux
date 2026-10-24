@@ -3,14 +3,18 @@ import {
   answerCallback,
   chunkButtons,
   editMessage,
+  mainKeyboard,
   phoneKeyboard,
-  removeKeyboard,
   sendMessage,
   type TelegramCallbackQuery,
   type TelegramMessage,
   type TelegramUpdate,
 } from "@/lib/telegram/api";
 import { findOrCreateBotCustomer, hasChapaEmail, normalizePhone } from "@/lib/telegram/customer";
+import { venueOffersFood } from "@/lib/features";
+import { haversineKm, hasCoords, sameCity } from "@/lib/geo";
+import { hotelAcceptsChannel } from "@/lib/orderChannels";
+import { getSettings, platformDeliveryFee } from "@/lib/settings";
 import {
   latestCustomerOrder,
   latestUnpaidBotOrder,
@@ -46,22 +50,48 @@ function displayName(from?: { first_name?: string; last_name?: string; username?
   return parts || from?.username || "Guest";
 }
 
-async function listHotels() {
-  return prisma.hotel.findMany({
+async function listHotels(chatId: number) {
+  const session = await getSession(chatId);
+  const viewer = session.userId
+    ? await prisma.user.findUnique({
+        where: { id: session.userId },
+        select: { lat: true, lng: true, address: true },
+      })
+    : null;
+  const settings = await getSettings();
+  const hotels = await prisma.hotel.findMany({
     where: { comingSoon: false },
-    orderBy: { name: "asc" },
     select: {
       id: true,
       name: true,
       acceptsDelivery: true,
       acceptsPickup: true,
+      kind: true,
+      orderChannels: true,
+      lat: true,
+      lng: true,
+      address: true,
     },
-    take: 30,
   });
+  const visible = hotels
+    .filter(
+      (hotel) =>
+        settings.enableRestaurants !== false &&
+        venueOffersFood(hotel) &&
+        hotelAcceptsChannel(hotel, "bot") &&
+        (!hasCoords(viewer) || sameCity(viewer, hotel)),
+    )
+    .sort((a, b) => {
+      if (!hasCoords(viewer)) return a.name.localeCompare(b.name);
+      const distanceA = hasCoords(a) ? haversineKm(viewer, a) : Number.POSITIVE_INFINITY;
+      const distanceB = hasCoords(b) ? haversineKm(viewer, b) : Number.POSITIVE_INFINITY;
+      return distanceA - distanceB;
+    });
+  return visible.slice(0, 30);
 }
 
 async function showHotels(chatId: number) {
-  const hotels = await listHotels();
+  const hotels = await listHotels(chatId);
   if (!hotels.length) {
     await sendMessage(chatId, "No restaurants are available right now. Please try again later.");
     return;
@@ -71,7 +101,16 @@ async function showHotels(chatId: number) {
     reply_markup: {
       inline_keyboard: chunkButtons(
         hotels.map((hotel) => ({ text: hotel.name, callback_data: `h:${hotel.id}` })),
-      ),
+      ).concat([
+        [
+          { text: "🛒 Cart", callback_data: "cart" },
+          { text: "✅ Checkout", callback_data: "checkout" },
+        ],
+        [
+          { text: "📦 Status", callback_data: "status" },
+          { text: "🗑 Cancel", callback_data: "cancel" },
+        ],
+      ]),
     },
   });
 }
@@ -100,7 +139,11 @@ function menuKeyboard(session: BotSession, items: { id: string; name: string; pr
     { text: `🛒 Cart (${session.cart.reduce((n, l) => n + l.quantity, 0)})`, callback_data: "cart" },
     { text: "✅ Checkout", callback_data: "checkout" },
   ]);
-  rows.push([{ text: "↩ Restaurants", callback_data: "hotels" }]);
+  rows.push([
+    { text: "↩ Restaurants", callback_data: "hotels" },
+    { text: "📦 Status", callback_data: "status" },
+    { text: "🗑 Cancel", callback_data: "cancel" },
+  ]);
   return rows;
 }
 
@@ -147,13 +190,33 @@ async function showCart(chatId: number, session: BotSession) {
     reply_markup: {
       inline_keyboard: [
         [
-          { text: "➕ Add more", callback_data: "menu" },
+          { text: "➕ Add more", callback_data: "hotels" },
           { text: "✅ Checkout", callback_data: "checkout" },
         ],
-        [{ text: "🗑 Clear cart", callback_data: "clear" }],
+        [
+          { text: "📦 Status", callback_data: "status" },
+          { text: "🗑 Cancel", callback_data: "cancel" },
+        ],
       ],
     },
   });
+}
+
+async function showStatus(chatId: number, session: BotSession) {
+  if (!session.userId) return;
+  const order = await latestCustomerOrder(session.userId);
+  if (!order) {
+    await sendMessage(chatId, "No orders yet.");
+    return;
+  }
+  const pay =
+    order.paymentMethod === "chapa"
+      ? `\nPayment: <b>${order.paymentStatus}</b>`
+      : "";
+  await sendMessage(
+    chatId,
+    `<b>Order #${order.number}</b>\n${order.hotel.name}\nStatus: <b>${order.status}</b>${pay}\nTotal: ${etb(order.total)}\n${order.items.map((i) => `• ${i.name} ×${i.quantity}`).join("\n")}`,
+  );
 }
 
 async function askFulfillment(chatId: number, session: BotSession) {
@@ -161,7 +224,6 @@ async function askFulfillment(chatId: number, session: BotSession) {
     where: { id: session.hotelId },
     select: { acceptsDelivery: true, acceptsPickup: true, acceptsDineIn: true },
   });
-  const { getSettings } = await import("@/lib/settings");
   const { availableOrderTypes, hotelFulfillFlags } = await import("@/lib/fulfillment");
   const settings = await getSettings();
   const types = availableOrderTypes({
@@ -206,7 +268,6 @@ async function askConfirm(chatId: number, session: BotSession) {
     where: { id: session.hotelId },
     select: { name: true, deliveryMode: true },
   });
-  const { getSettings, platformDeliveryFee } = await import("@/lib/settings");
   const settings = await getSettings();
   const items = cartTotal(session.cart);
   const fee = platformDeliveryFee(items, session.orderType, hotel?.deliveryMode, settings);
@@ -333,6 +394,7 @@ async function handleStart(chatId: number, fromName: string) {
     await sendMessage(
       chatId,
       `Hi ${fromName || existing.name}! Ready for a new order.\n\nCommands: /restaurants · /cart · /checkout · /pay · /status · /cancel`,
+      { reply_markup: mainKeyboard() },
     );
     await showHotels(chatId);
     return;
@@ -378,7 +440,7 @@ async function handleContact(chatId: number, message: TelegramMessage) {
     created
       ? `Welcome, ${user.name}. Phone saved: <code>${user.phone}</code>`
       : `Welcome back, ${user.name}. Phone matched: <code>${user.phone}</code>`,
-    { reply_markup: removeKeyboard() },
+    { reply_markup: mainKeyboard() },
   );
   // New accounts (or old guest accounts without a real email) ask once for Chapa.
   if (needsEmail) {
@@ -417,7 +479,18 @@ async function handleText(chatId: number, text: string, message: TelegramMessage
     // start=status → fall through to /status handling below
   }
 
-  const effectiveCmd = cmd.startsWith("/start") && cmd.includes("status") ? "/status" : cmd.split(/\s+/)[0];
+  const action = raw.startsWith("/") ? cmd.split(/\s+/)[0] : raw;
+  const textActions: Record<string, string> = {
+    restaurants: "/restaurants",
+    cart: "/cart",
+    checkout: "/checkout",
+    pay: "/pay",
+    status: "/status",
+    cancel: "/cancel",
+  };
+  const effectiveCmd =
+    textActions[action] ??
+    (cmd.startsWith("/start") && cmd.includes("status") ? "/status" : cmd.split(/\s+/)[0]);
   if (effectiveCmd === "/cancel") {
     await resetCart(chatId);
     await sendMessage(chatId, "Cart cleared.");
@@ -446,20 +519,7 @@ async function handleText(chatId: number, text: string, message: TelegramMessage
   }
   if (effectiveCmd === "/status") {
     if (!(await ensurePhone(chatId, session))) return;
-    if (!session.userId) return;
-    const order = await latestCustomerOrder(session.userId);
-    if (!order) {
-      await sendMessage(chatId, "No orders yet.");
-      return;
-    }
-    const pay =
-      order.paymentMethod === "chapa"
-        ? `\nPayment: <b>${order.paymentStatus}</b>`
-        : "";
-    await sendMessage(
-      chatId,
-      `<b>Order #${order.number}</b>\n${order.hotel.name}\nStatus: <b>${order.status}</b>${pay}\nTotal: ${etb(order.total)}\n${order.items.map((i) => `• ${i.name} ×${i.quantity}`).join("\n")}`,
-    );
+    await showStatus(chatId, session);
     return;
   }
   if (effectiveCmd === "/pay") {
@@ -539,8 +599,17 @@ async function handleCallback(query: TelegramCallbackQuery) {
   if (!(await ensurePhone(chatId, session))) return;
   session = await getSession(chatId);
 
-  if (data === "hotels") {
+  if (data === "status") {
+    await showStatus(chatId, session);
+    return;
+  }
+  if (data === "cancel") {
     await resetCart(chatId);
+    await sendMessage(chatId, "Cart cleared.");
+    await showHotels(chatId);
+    return;
+  }
+  if (data === "hotels") {
     await showHotels(chatId);
     return;
   }
@@ -682,6 +751,24 @@ export async function handleTelegramUpdate(update: TelegramUpdate) {
   const message = update.message;
   if (!message?.chat?.id) return;
   const chatId = message.chat.id;
+  if (message.location) {
+    const session = await getSession(chatId);
+    if (!session.userId) {
+      await sendMessage(chatId, "Share your phone first, then send your location.", {
+        reply_markup: phoneKeyboard(),
+      });
+      return;
+    }
+    await prisma.user.update({
+      where: { id: session.userId },
+      data: { lat: message.location.latitude, lng: message.location.longitude },
+    });
+    await sendMessage(chatId, "Location saved. Showing nearby restaurants.", {
+      reply_markup: mainKeyboard(),
+    });
+    await showHotels(chatId);
+    return;
+  }
   if (message.contact) {
     await handleContact(chatId, message);
     return;

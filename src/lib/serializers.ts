@@ -100,7 +100,6 @@ export function menuDto(
     hotel?: { name?: string; nameAm?: string; nameOm?: string; lat?: number; lng?: number; address?: string };
   },
   liked = false,
-  canLike = true,
   ratingInfo?: { avgRating: number; ratingCount: number },
 ): MenuItem {
   return {
@@ -120,7 +119,6 @@ export function menuDto(
     descriptionOm: item.descriptionOm || undefined,
     likes: item._count?.likes ?? 0,
     liked,
-    canLike,
     avgRating: ratingInfo?.avgRating,
     ratingCount: ratingInfo?.ratingCount,
   };

@@ -39,10 +39,6 @@ export default function ItemDetailsPage() {
     (hotel ? pickLocalized(locale, hotel.name, hotel.nameAm, hotel.nameOm) : "");
 
   async function toggleLike() {
-    if (!dish.liked && dish.canLike === false) {
-      toast(t("item.needOrderToLike"));
-      return;
-    }
     try {
       await api(`/api/menu/${dish.id}/like`, { method: "POST" });
       await reload();
@@ -72,8 +68,6 @@ export default function ItemDetailsPage() {
               liked={item.liked}
               count={item.likes}
               onClick={() => void toggleLike()}
-              disabled={!item.liked && item.canLike === false}
-              label={!item.liked && item.canLike === false ? t("item.needOrderToLike") : undefined}
             />
           </div>
         </div>

@@ -122,10 +122,6 @@ function CustomerHomeInner() {
   }, [hotels, view, restaurantsOn, hotelsOn]);
 
   async function likeDish(item: MenuItem) {
-    if (!item.liked && item.canLike === false) {
-      toast(t("item.needOrderToLike"));
-      return;
-    }
     try {
       await api(`/api/menu/${item.id}/like`, { method: "POST" });
       await reloadMenu();
@@ -226,7 +222,7 @@ function CustomerHomeInner() {
                     likes={item.likes}
                     onLike={() => void likeDish(item)}
                     onAdd={() => void addDish(item)}
-                    href={`/customer/items/${item.id}`}
+                    href={`/customer/restaurants/${item.hotelId}`}
                   />
                 </div>
               ))}

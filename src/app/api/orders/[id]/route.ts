@@ -14,7 +14,6 @@ import {
   notifyDeliveryNewJob,
   notifyRiderUpdate,
 } from "@/lib/sse";
-import { notifyTelegramOrderStatus } from "@/lib/telegram/notify";
 import {
   actorLabel,
   canActorTransition,
@@ -111,12 +110,6 @@ export async function PATCH(request: Request, ctx: Ctx) {
       });
       notifyHotelOrderUpdate(order.hotelId, { id, status: "cancelled", number: order.number });
       notifyCustomerOrderUpdate(order.customerId, { id, status: "cancelled", number: order.number });
-      void notifyTelegramOrderStatus({
-        number: order.number,
-        status: "cancelled",
-        customerId: order.customerId,
-        hotelId: order.hotelId,
-      });
       return Response.json(orderDto(updated));
     }
 
@@ -215,12 +208,6 @@ export async function PATCH(request: Request, ctx: Ctx) {
       });
       notifyHotelOrderUpdate(order.hotelId, { id, status: "delivering", number: order.number });
       notifyCustomerOrderUpdate(order.customerId, { id, status: "delivering", number: order.number });
-      void notifyTelegramOrderStatus({
-        number: order.number,
-        status: "delivering",
-        customerId: order.customerId,
-        hotelId: order.hotelId,
-      });
       return Response.json(orderDto(updated));
     }
 
@@ -240,6 +227,20 @@ export async function PATCH(request: Request, ctx: Ctx) {
     if (!canActorTransition(actor, workflowOrder, status)) {
       return jsonError("Invalid status", 400);
     }
+    if (
+      session.role === "delivery" &&
+      status === "completed" &&
+      (typeof body.lat !== "number" ||
+        typeof body.lng !== "number" ||
+        !Number.isFinite(body.lat) ||
+        !Number.isFinite(body.lng) ||
+        body.lat < -90 ||
+        body.lat > 90 ||
+        body.lng < -180 ||
+        body.lng > 180)
+    ) {
+      return jsonError("delivery.needLocation", 400);
+    }
 
     const markPaid = status === "completed" && isCash(order.paymentMethod) && shouldMarkCashPaidOnComplete(actor, workflowOrder);
     const updated = await prisma.order.update({
@@ -251,6 +252,12 @@ export async function PATCH(request: Request, ctx: Ctx) {
       },
       include: orderInclude,
     });
+    if (session.role === "delivery" && status === "completed") {
+      await prisma.user.update({
+        where: { id: session.id },
+        data: { lat: body.lat, lng: body.lng },
+      });
+    }
     await recordOrderEvent({
       orderId: id,
       event: "status_changed",
@@ -300,12 +307,6 @@ export async function PATCH(request: Request, ctx: Ctx) {
     }
     notifyHotelOrderUpdate(order.hotelId, { id, status, number: order.number });
     notifyCustomerOrderUpdate(order.customerId, { id, status, number: order.number });
-    void notifyTelegramOrderStatus({
-      number: order.number,
-      status,
-      customerId: order.customerId,
-      hotelId: order.hotelId,
-    });
     if (status === "ready" && needsRider(order.type)) {
       notifyDeliveryNewJob({ id, number: order.number, hotelId: order.hotelId, address: order.address || "" });
     }

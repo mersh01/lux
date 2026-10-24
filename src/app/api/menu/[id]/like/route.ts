@@ -1,5 +1,4 @@
 import { catchRoute, jsonError, requireSession } from "@/lib/auth";
-import { hasOrderedMenuItem } from "@/lib/menuLikeAccess";
 import { prisma } from "@/lib/prisma";
 import { menuDto } from "@/lib/serializers";
 import { notifyUsers } from "@/lib/notify";
@@ -15,11 +14,9 @@ export async function POST(_: Request, ctx: Ctx) {
     const existing = await prisma.menuLike.findUnique({
       where: { userId_menuItemId: { userId: session.id, menuItemId: id } },
     });
-    const ordered = await hasOrderedMenuItem(session.id, id);
     if (existing) {
       await prisma.menuLike.delete({ where: { userId_menuItemId: { userId: session.id, menuItemId: id } } });
     } else {
-      if (!ordered) return jsonError("item.needOrderToLike", 400);
       await prisma.menuLike.create({ data: { userId: session.id, menuItemId: id } });
       const owner = await prisma.hotel.findUnique({
         where: { id: item.hotelId },
@@ -36,7 +33,7 @@ export async function POST(_: Request, ctx: Ctx) {
       where: { id },
       include: { _count: { select: { likes: true } } },
     });
-    return Response.json(menuDto(updated!, !existing, ordered));
+    return Response.json(menuDto(updated!, !existing));
   } catch (error) {
     return catchRoute(error);
   }

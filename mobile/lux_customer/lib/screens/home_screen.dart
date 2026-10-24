@@ -295,7 +295,6 @@ class _HomeScreenState extends State<HomeScreen> {
                         imageUrl: item.image,
                         liked: item.liked,
                         likes: item.likes,
-                        canLike: item.canLike,
                         onOpen: () {
                           Hotel? hotel;
                           for (final h in state.hotels) {

@@ -13,10 +13,9 @@ export async function POST(request: Request) {
     if (!telegramEnabled()) return jsonError("Telegram bot is not configured", 503);
 
     const secret = telegramSecret();
-    if (secret) {
-      const header = request.headers.get("x-telegram-bot-api-secret-token");
-      if (header !== secret) return jsonError("Unauthorized", 401);
-    }
+    if (!secret) return jsonError("Telegram webhook secret is not configured", 503);
+    const header = request.headers.get("x-telegram-bot-api-secret-token");
+    if (header !== secret) return jsonError("Unauthorized", 401);
 
     const update = (await request.json()) as TelegramUpdate;
     try {
@@ -68,6 +67,9 @@ export async function GET(request: Request) {
 
     if (action === "set" || action === "delete") {
       if (!setupKey || key !== setupKey) return jsonError("Unauthorized", 401);
+      if (action === "set" && !telegramSecret()) {
+        return jsonError("Telegram webhook secret is not configured", 503);
+      }
       if (action === "delete") {
         await deleteWebhook();
         return Response.json({ ok: true, webhook: null });

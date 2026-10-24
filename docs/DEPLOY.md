@@ -65,7 +65,7 @@ Repo is already on GitHub (`mersh01/lux`).
 | `APP_URL` | `https://YOUR_PROJECT.vercel.app` (update after first deploy if needed) |
 | `CHAPA_SECRET_KEY` | Optional until live payments |
 | `TELEGRAM_BOT_TOKEN` | Optional |
-| `TELEGRAM_WEBHOOK_SECRET` | Optional |
+| `TELEGRAM_WEBHOOK_SECRET` | Required for webhook mode |
 
 4. Deploy. Build runs `prisma generate && next build` via `npm run build`.
 5. After the URL is known, set `APP_URL` to that HTTPS origin and redeploy (needed for Chapa / Telegram return links).

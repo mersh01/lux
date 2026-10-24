@@ -1,6 +1,5 @@
 import { catchRoute, jsonError, requireSession } from "@/lib/auth";
 import { venueOffersFood } from "@/lib/features";
-import { orderedMenuItemIds } from "@/lib/menuLikeAccess";
 import { prisma } from "@/lib/prisma";
 import { hotelIdFor, menuDto } from "@/lib/serializers";
 import { coordsFromUrl, livePlace, viewerPlace, visibleInCity } from "@/lib/placeFilter";
@@ -61,7 +60,7 @@ export async function GET(request: Request) {
         },
       });
       const items = likes.map((row) => row.item).filter(Boolean);
-      return Response.json(items.map((item) => menuDto(item, true, true)));
+      return Response.json(items.map((item) => menuDto(item, true)));
     }
 
     const items = await prisma.menuItem.findMany({
@@ -120,8 +119,7 @@ export async function GET(request: Request) {
           ).map((row) => row.menuItemId),
         )
       : new Set<string>();
-    const orderedIds = session ? await orderedMenuItemIds(session.id, ids) : new Set<string>();
-    return Response.json(visible.map((item) => menuDto(item, likedIds.has(item.id), orderedIds.has(item.id))));
+    return Response.json(visible.map((item) => menuDto(item, likedIds.has(item.id))));
   } catch (error) {
     return catchRoute(error);
   }

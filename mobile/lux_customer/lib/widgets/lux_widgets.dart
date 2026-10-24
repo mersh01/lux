@@ -63,8 +63,8 @@ class LuxHeartButton extends StatelessWidget {
               color: disabled
                   ? LuxColors.muted.withValues(alpha: 0.45)
                   : liked
-                      ? LuxColors.badge
-                      : LuxColors.ink,
+                  ? LuxColors.badge
+                  : LuxColors.ink,
             ),
             Text(
               '$count',
@@ -93,7 +93,6 @@ class DishCard extends StatelessWidget {
     required this.onOpen,
     required this.onAdd,
     required this.onLike,
-    this.canLike = true,
   });
 
   final String name;
@@ -102,7 +101,6 @@ class DishCard extends StatelessWidget {
   final String imageUrl;
   final bool liked;
   final int likes;
-  final bool canLike;
   final VoidCallback onOpen;
   final VoidCallback onAdd;
   final VoidCallback onLike;
@@ -179,7 +177,6 @@ class DishCard extends StatelessWidget {
                 child: LuxHeartButton(
                   liked: liked,
                   count: likes,
-                  disabled: !liked && !canLike,
                   onTap: onLike,
                 ),
               ),
@@ -196,7 +193,11 @@ class DishCard extends StatelessWidget {
                   child: SizedBox(
                     width: 36,
                     height: 36,
-                    child: Icon(Icons.add, size: 18, color: LuxColors.primaryInk),
+                    child: Icon(
+                      Icons.add,
+                      size: 18,
+                      color: LuxColors.primaryInk,
+                    ),
                   ),
                 ),
               ),
@@ -297,20 +298,14 @@ class RestaurantCard extends StatelessWidget {
                         comingSoon ? 'Coming soon' : description,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 14,
-                          color: LuxColors.muted,
-                        ),
+                        style: TextStyle(fontSize: 14, color: LuxColors.muted),
                       ),
                     ],
                     if (kindLabel != null) ...[
                       const SizedBox(height: 10),
                       Text(
                         kindLabel!,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: LuxColors.muted,
-                        ),
+                        style: TextStyle(fontSize: 12, color: LuxColors.muted),
                       ),
                     ],
                     const SizedBox(height: 12),
@@ -360,7 +355,7 @@ class MenuRow extends StatelessWidget {
     required this.likes,
     required this.onAdd,
     required this.onLike,
-    this.canLike = true,
+    required this.onOpen,
   });
 
   final String name;
@@ -369,9 +364,9 @@ class MenuRow extends StatelessWidget {
   final String imageUrl;
   final bool liked;
   final int likes;
-  final bool canLike;
   final VoidCallback onAdd;
   final VoidCallback onLike;
+  final VoidCallback onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -384,44 +379,59 @@ class MenuRow extends StatelessWidget {
       ),
       child: Row(
         children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(LuxColors.radiusMd),
-            child: SizedBox(
-              width: 80,
-              height: 80,
-              child: LuxNetworkImage(url: imageUrl, icon: Icons.fastfood),
-            ),
-          ),
-          const SizedBox(width: 12),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  name,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-                if (description.isNotEmpty) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    description,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 12, color: LuxColors.muted),
+            child: InkWell(
+              onTap: onOpen,
+              borderRadius: BorderRadius.circular(LuxColors.radiusMd),
+              child: Row(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(LuxColors.radiusMd),
+                    child: SizedBox(
+                      width: 80,
+                      height: 80,
+                      child: LuxNetworkImage(
+                        url: imageUrl,
+                        icon: Icons.fastfood,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          name,
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        if (description.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            description,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: LuxColors.muted,
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 4),
+                        Text(
+                          priceLabel,
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
-                const SizedBox(height: 4),
-                Text(
-                  priceLabel,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-              ],
+              ),
             ),
           ),
           LuxHeartButton(
             liked: liked,
             count: likes,
-            disabled: !liked && !canLike,
             onTap: onLike,
           ),
           const SizedBox(width: 4),
@@ -503,10 +513,7 @@ class PromoCard extends StatelessWidget {
                     gradient: LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
-                      colors: [
-                        Color(0x26000000),
-                        Color(0xCC000000),
-                      ],
+                      colors: [Color(0x26000000), Color(0xCC000000)],
                     ),
                   ),
                 ),

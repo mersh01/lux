@@ -128,7 +128,6 @@ class MenuItem {
     required this.image,
     this.hotelName,
     this.liked = false,
-    this.canLike = true,
     this.likes = 0,
     this.category,
   });
@@ -141,7 +140,6 @@ class MenuItem {
   final String image;
   final String? hotelName;
   final bool liked;
-  final bool canLike;
   final int likes;
   final String? category;
 
@@ -158,7 +156,6 @@ class MenuItem {
           ? (hotel['name'] as String?)
           : j['hotelName'] as String?,
       liked: j['liked'] == true,
-      canLike: j['canLike'] != false,
       likes: (j['likes'] as num?)?.toInt() ?? 0,
       category: j['category'] as String?,
     );
@@ -173,7 +170,6 @@ class MenuItem {
         'image': image,
         'hotelName': hotelName,
         'liked': liked,
-        'canLike': canLike,
         'likes': likes,
         'category': category,
       };
@@ -187,7 +183,6 @@ class MenuItem {
         image: image,
         hotelName: hotelName,
         liked: liked ?? this.liked,
-        canLike: canLike,
         likes: likes ?? this.likes,
         category: category,
       );

@@ -1,4 +1,7 @@
 import { prisma } from "./prisma";
+import { isMsgKey, translate } from "./i18n";
+import { telegramEnabled } from "./telegram/config";
+import { mainKeyboard, sendMessage } from "./telegram/api";
 
 export async function notifyUsers(
   userIds: (string | null | undefined)[],
@@ -15,6 +18,29 @@ export async function notifyUsers(
       kind: input.kind ?? "info",
     })),
   });
+  if (!telegramEnabled()) return;
+  const sessions = await prisma.telegramSession.findMany({
+    where: { userId: { in: ids } },
+    select: { chatId: true, userId: true },
+  });
+  if (!sessions.length) return;
+  const message = isMsgKey(input.key)
+    ? translate("en", input.key, input.params)
+    : input.key;
+  const escapeHtml = (value: string) =>
+    value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  const results = await Promise.allSettled(
+    sessions.map(({ chatId }) =>
+      sendMessage(chatId, `<b>Lux notification</b>\n${escapeHtml(message)}`, {
+        reply_markup: mainKeyboard(),
+      }),
+    ),
+  );
+  for (const result of results) {
+    if (result.status === "rejected") {
+      console.error("[telegram] notification delivery failed", result.reason);
+    }
+  }
 }
 
 export async function hotelAudience(hotelId: string) {

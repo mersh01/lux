@@ -359,9 +359,10 @@ function AppShellFrame({
   const { data: hotelFeaturesData } = useQuery<{ enabledFeatures: Feature[] }>(
     hotelRole ? "/api/hotels/features" : null,
   );
+  const navigationReady = !hotelRole || Boolean(hotelFeaturesData);
   const hideChrome = hideNav || /\/(restaurants|items|checkout|q)(\/|$)/.test(pathname);
   const browsing = !user && pathname.startsWith("/customer");
-  const items = user
+  const items = user && navigationReady
     ? navFor(user.role, cartCount, activeOrderCount, t, user, platform, hotelFeaturesData?.enabledFeatures)
     : browsing
       ? guestBrowseNav(t)

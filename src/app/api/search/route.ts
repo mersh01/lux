@@ -1,6 +1,5 @@
 import { catchRoute, readSession } from "@/lib/auth";
 import { venueOffersFood, venueVisibleToCustomer } from "@/lib/features";
-import { orderedMenuItemIds } from "@/lib/menuLikeAccess";
 import { prisma } from "@/lib/prisma";
 import { hotelDto, hotelInclude, menuDto } from "@/lib/serializers";
 import { coordsFromUrl, livePlace, viewerPlace, visibleInCity } from "@/lib/placeFilter";
@@ -59,8 +58,6 @@ export async function GET(request: Request) {
           ).map((row) => row.menuItemId),
         )
       : new Set<string>();
-    const orderedIds = session ? await orderedMenuItemIds(session.id, dishIds) : new Set<string>();
-
     const dishes = rankHits(q, dishesVisible, (item) => [
       { text: item.name, weight: 1.2, role: "name" },
       { text: item.nameAm, weight: 1.2, role: "name" },
@@ -92,7 +89,7 @@ export async function GET(request: Request) {
       return aRank - bRank;
     });
     return Response.json({
-      dishes: dishes.slice(0, 20).map((item) => menuDto(item, likedIds.has(item.id), orderedIds.has(item.id))),
+      dishes: dishes.slice(0, 20).map((item) => menuDto(item, likedIds.has(item.id))),
       hotels: await Promise.all(related.slice(0, 12).map((hotel) => hotelDto(hotel, session?.id))),
     });
   } catch (error) {

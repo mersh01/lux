@@ -167,8 +167,6 @@ export interface MenuItem {
   category: MenuCategory;
   likes: number;
   liked?: boolean;
-  /** Customer may like only after ordering this dish. */
-  canLike?: boolean;
   hotelName?: string;
   hotelNameAm?: string;
   hotelNameOm?: string;

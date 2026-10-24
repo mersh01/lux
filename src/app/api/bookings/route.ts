@@ -4,7 +4,6 @@ import { hasFeature } from "@/lib/features";
 import { bookingDto, hotelIdFor } from "@/lib/serializers";
 import { hotelAudience, notifyUsers } from "@/lib/notify";
 import { viewerPlace, visibleInCity } from "@/lib/placeFilter";
-import { listHotelId } from "@/lib/access";
 import { isCash, isPaymentMethod } from "@/lib/payment";
 import { hotelActor } from "@/lib/hotelActor";
 import { assertPerm } from "@/lib/permissions";
@@ -27,8 +26,19 @@ export async function GET(request: Request) {
         bookings.map((booking) => bookingDto({ ...booking, room: { ...booking.room, image: images.get(booking.roomId) } })),
       );
     }
-    const hotelId = await listHotelId(session, hotelIdParam);
-    if (hotelId === null) return Response.json([]);
+    if (session.role !== "admin" && session.role !== "hotel_owner" && session.role !== "hotel_staff") {
+      return jsonError("Not allowed for this role", 403);
+    }
+    const actor =
+      session.role === "admin" ? null : await hotelActor(["hotel_owner", "hotel_staff"]);
+    if (actor) {
+      assertPerm(actor, "rooms", "read");
+      if (!actor.assignedHotelId) return Response.json([]);
+      if (hotelIdParam && hotelIdParam !== actor.assignedHotelId) {
+        return jsonError("This record belongs to another hotel", 403);
+      }
+    }
+    const hotelId = actor?.assignedHotelId ?? hotelIdParam;
     const bookings = await prisma.booking.findMany({
       where: hotelId ? { hotelId } : {},
       include: { room: { select: { number: true, type: true } } },

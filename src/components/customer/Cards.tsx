@@ -49,8 +49,6 @@ export function DishCard({
             liked={item.liked}
             count={likes}
             onClick={onLike}
-            disabled={!item.liked && item.canLike === false}
-            label={!item.liked && item.canLike === false ? t("item.needOrderToLike") : undefined}
           />
         </div>
       ) : null}
@@ -164,8 +162,7 @@ export function MenuRow({
         liked={item.liked}
         count={likes}
         onClick={onLike}
-        disabled={!item.liked && item.canLike === false}
-        label={heartLabel ?? (!item.liked && item.canLike === false ? t("item.needOrderToLike") : undefined)}
+        label={heartLabel}
       />
       <button
         type="button"
@@ -244,8 +241,6 @@ export function SearchHits({
                     liked={item.liked}
                     count={item.likes}
                     onClick={() => onLike(item)}
-                    disabled={!item.liked && item.canLike === false}
-                    label={!item.liked && item.canLike === false ? t("item.needOrderToLike") : undefined}
                   />
                 </div>
               </li>

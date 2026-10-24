@@ -8,6 +8,7 @@ import '../theme.dart';
 import '../widgets/lux_widgets.dart';
 import '../widgets/star_rating.dart';
 import 'login_screen.dart';
+import 'menu_item_screen.dart';
 
 class RestaurantScreen extends StatefulWidget {
   const RestaurantScreen({
@@ -16,6 +17,7 @@ class RestaurantScreen extends StatefulWidget {
     this.focusMenuItemId,
   });
   final Hotel hotel;
+
   /// When set (e.g. from a promo), highlight that dish after load.
   final String? focusMenuItemId;
 
@@ -92,9 +94,9 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
   Future<bool> _ensureSignedIn() async {
     final state = context.read<AppState>();
     if (state.signedIn) return true;
-    await Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const LoginScreen()),
-    );
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => const LoginScreen()));
     return mounted && context.read<AppState>().signedIn;
   }
 
@@ -108,7 +110,9 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
       if (mounted) setState(() => _hotel = hotel);
     } on ApiException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(e.message)));
     } finally {
       if (mounted) setState(() => _ratingBusy = false);
     }
@@ -118,12 +122,14 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
     try {
       await context.read<AppState>().addToCart(item);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Added ${item.name}')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Added ${item.name}')));
     } on ApiException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(e.message)));
     }
   }
 
@@ -137,7 +143,9 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
       setState(() => _items = List.of(state.menu));
     } on ApiException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(e.message)));
     }
   }
 
@@ -147,7 +155,10 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
     final money = state.money;
     final cats = <String>{
       'All',
-      ..._items.map((i) => i.category).whereType<String>().where((c) => c.isNotEmpty),
+      ..._items
+          .map((i) => i.category)
+          .whereType<String>()
+          .where((c) => c.isNotEmpty),
     }.toList();
     final shown = _category == 'All'
         ? _items
@@ -185,7 +196,11 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
                     const SizedBox(height: 6),
                     Row(
                       children: [
-                        Icon(Icons.place_outlined, size: 16, color: LuxColors.muted),
+                        Icon(
+                          Icons.place_outlined,
+                          size: 16,
+                          color: LuxColors.muted,
+                        ),
                         const SizedBox(width: 4),
                         Expanded(
                           child: Text(
@@ -217,7 +232,10 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
                       else
                         Text(
                           state.t('reviews.ratePrompt'),
-                          style: TextStyle(color: LuxColors.muted, fontSize: 13),
+                          style: TextStyle(
+                            color: LuxColors.muted,
+                            fontSize: 13,
+                          ),
                         ),
                       if (_ratingBusy) ...[
                         const SizedBox(width: 8),
@@ -252,7 +270,9 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
                           onSelected: (_) => setState(() => _category = c),
                           selectedColor: LuxColors.ink,
                           labelStyle: TextStyle(
-                            color: _category == c ? LuxColors.bg : LuxColors.ink,
+                            color: _category == c
+                                ? LuxColors.bg
+                                : LuxColors.ink,
                             fontWeight: FontWeight.w500,
                           ),
                           side: BorderSide(color: LuxColors.line),
@@ -266,7 +286,9 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
           ),
           if (_loading)
             SliverFillRemaining(
-              child: Center(child: CircularProgressIndicator(color: LuxColors.primary)),
+              child: Center(
+                child: CircularProgressIndicator(color: LuxColors.primary),
+              ),
             )
           else if (_error != null)
             SliverFillRemaining(
@@ -310,7 +332,13 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
                       imageUrl: item.image,
                       liked: item.liked,
                       likes: item.likes,
-                      canLike: item.canLike,
+                      onOpen: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => MenuItemScreen(item: item),
+                          ),
+                        );
+                      },
                       onAdd: () => _add(item),
                       onLike: () => _like(item),
                     ),

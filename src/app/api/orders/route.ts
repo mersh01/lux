@@ -110,6 +110,9 @@ export async function POST(request: Request) {
     }
     let user = await prisma.user.findUnique({ where: { id: session.id } });
     if (!user) return jsonError("Please sign in", 401);
+    if (body.tableToken?.trim() && user.email.endsWith("@guest.lux")) {
+      return jsonError("Sign in to your account before ordering from a table QR code", 401);
+    }
     const payEmail = body.paymentEmail?.trim().toLowerCase();
     const needsPayEmail = user.email.endsWith("@guest.lux");
     if (needsPayEmail) {
