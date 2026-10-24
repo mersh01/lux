@@ -333,6 +333,10 @@ class Promotion {
     this.hotelName,
     this.menuItemId,
     this.menuItemName,
+    this.type = 'restaurant',
+    this.eventLink,
+    this.linkLabel,
+    this.href,
   });
 
   final String id;
@@ -343,6 +347,13 @@ class Promotion {
   final String? hotelName;
   final String? menuItemId;
   final String? menuItemName;
+  /// restaurant | event | menu
+  final String type;
+  final String? eventLink;
+  final String? linkLabel;
+  final String? href;
+
+  bool get isEvent => type == 'event' && (eventLink?.trim().isNotEmpty ?? false);
 
   factory Promotion.fromJson(Map<String, dynamic> j) => Promotion(
         id: j['id'] as String,
@@ -353,6 +364,10 @@ class Promotion {
         hotelName: j['hotelName'] as String?,
         menuItemId: j['menuItemId'] as String?,
         menuItemName: j['menuItemName'] as String?,
+        type: (j['type'] as String?) ?? 'restaurant',
+        eventLink: (j['eventLink'] as String?)?.trim(),
+        linkLabel: (j['linkLabel'] as String?)?.trim(),
+        href: (j['href'] as String?)?.trim(),
       );
 }
 

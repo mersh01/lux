@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../api/api_client.dart';
 import '../models/models.dart';
@@ -78,7 +79,37 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  void _openPromo(Promotion promo, AppState state) {
+  Future<void> _openPromo(Promotion promo, AppState state) async {
+    // Event promos: open the external link in the browser (same as web PromoStrip).
+    final link = promo.isEvent
+        ? promo.eventLink
+        : (promo.href != null &&
+                (promo.href!.startsWith('http://') || promo.href!.startsWith('https://'))
+            ? promo.href
+            : null);
+    if (link != null && link.isNotEmpty) {
+      final uri = Uri.tryParse(link);
+      if (uri != null) {
+        final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+        if (!ok && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Could not open link')),
+          );
+        }
+        return;
+      }
+    }
+
+    // Restaurant / menu promos need a hotel to open.
+    if (promo.hotelId.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('This promotion has no link')),
+        );
+      }
+      return;
+    }
+
     Hotel? hotel;
     for (final h in state.hotels) {
       if (h.id == promo.hotelId) {
@@ -94,6 +125,7 @@ class _HomeScreenState extends State<HomeScreen> {
       address: '',
       comingSoon: false,
     );
+    if (!mounted) return;
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => RestaurantScreen(
@@ -209,8 +241,14 @@ class _HomeScreenState extends State<HomeScreen> {
                     title: promo.title,
                     body: promo.body,
                     imageUrl: promo.image,
-                    hotelName: promo.hotelName,
-                    menuItemName: promo.menuItemName,
+                    hotelName: promo.isEvent
+                        ? (promo.linkLabel?.isNotEmpty == true
+                            ? promo.linkLabel
+                            : (promo.hotelName?.isNotEmpty == true
+                                ? promo.hotelName
+                                : 'Event'))
+                        : promo.hotelName,
+                    menuItemName: promo.isEvent ? null : promo.menuItemName,
                     onTap: () => _openPromo(promo, state),
                   );
                 },
