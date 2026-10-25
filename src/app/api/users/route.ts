@@ -67,7 +67,13 @@ export async function POST(request: Request) {
     let permissions =
       parsePermsBody(body.permissions, staffRole) ?? stringifyPerms(defaultsForJob(staffRole));
     let role: Role = body.role && ALL_ROLES.includes(body.role) ? body.role : "hotel_staff";
-    let hotelId = body.hotelId ?? session.hotelId ?? null;
+    let hotelId: string | null = null;
+    if (session.role === "admin" && role === "hotel_owner") {
+      if (!body.hotelId) return jsonError("A hotel is required for a hotel owner", 400);
+      const hotel = await prisma.hotel.findUnique({ where: { id: body.hotelId }, select: { id: true } });
+      if (!hotel) return jsonError("Hotel not found", 404);
+      hotelId = hotel.id;
+    }
     if (session.role === "hotel_owner" || session.role === "hotel_staff") {
       const actor = await hotelActor(["hotel_owner", "hotel_staff"]);
       assertPerm(actor, "staff", "create");

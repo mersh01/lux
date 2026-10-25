@@ -29,7 +29,7 @@ type Rules = {
 
 type AddressMode = "current" | "typed";
 
-export default function CheckoutPage() {
+export default function CheckoutPage({ qrToken }: { qrToken?: string } = {}) {
   const {
     cart,
     cartTotal,
@@ -50,9 +50,9 @@ export default function CheckoutPage() {
   const [typedAddress, setTypedAddress] = useState(user?.address ?? "");
   const [payEmail, setPayEmail] = useState("");
   const [fulfillment, setFulfillment] = useState<OrderType>("delivery");
-  const [tableToken, setTableToken] = useState("");
+  const [tableToken, setTableToken] = useState(qrToken || "");
   const [tableLabel, setTableLabel] = useState("");
-  const [tableSession, setTableSession] = useState(false);
+  const [tableSession, setTableSession] = useState(Boolean(qrToken));
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState(0);
   const [locBusy, setLocBusy] = useState(false);
@@ -102,13 +102,19 @@ export default function CheckoutPage() {
   useEffect(() => {
     const raw = sessionStorage.getItem("lux_table");
     if (!raw) {
-      setTableSession(false);
+      setTableToken(qrToken || "");
+      setTableSession(Boolean(qrToken));
       return;
     }
     try {
       const parsed = JSON.parse(raw) as { token?: string; label?: string; hotelId?: string };
-      if (parsed.token && cart.every((line) => !parsed.hotelId || line.hotelId === parsed.hotelId)) {
-        setTableToken(parsed.token);
+      const activeToken = qrToken || parsed.token;
+      if (qrToken) {
+        setTableToken(qrToken);
+        setTableLabel(parsed.label || "");
+        setTableSession(true);
+      } else if (activeToken && cart.every((line) => !parsed.hotelId || line.hotelId === parsed.hotelId)) {
+        setTableToken(activeToken);
         setTableLabel(parsed.label || "");
         setTableSession(true);
       } else {
@@ -116,9 +122,10 @@ export default function CheckoutPage() {
       }
     } catch {
       sessionStorage.removeItem("lux_table");
-      setTableSession(false);
+      setTableToken(qrToken || "");
+      setTableSession(Boolean(qrToken));
     }
-  }, [cart]);
+  }, [cart, qrToken]);
 
   useEffect(() => {
     if (!types.length) return;
@@ -171,7 +178,11 @@ export default function CheckoutPage() {
   return (
     <>
       <div className="-mx-4 -mt-4 mb-4 lg:-mx-6 lg:mb-6">
-        <AppHeader title={t("checkout.title")} backHref="/customer/cart" />
+        <AppHeader
+          title={t("checkout.title")}
+          backHref={qrToken ? `/q/${qrToken}/cart` : "/customer/cart"}
+          signInHref={qrToken ? "/?next=%2Fcustomer" : undefined}
+        />
       </div>
       <Steps steps={stepLabels} current={step} />
       <div className="grid gap-6 lg:grid-cols-[1fr_340px]">

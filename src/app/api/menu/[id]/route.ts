@@ -7,7 +7,7 @@ import { hotelActor } from "@/lib/hotelActor";
 import { assertPerm } from "@/lib/permissions";
 type Ctx = { params: Promise<{ id: string }> };
 
-export async function GET(_: Request, ctx: Ctx) {
+export async function GET(request: Request, ctx: Ctx) {
   try {
     const { id } = await ctx.params;
     const session = await requireSession().catch(() => null);
@@ -19,8 +19,15 @@ export async function GET(_: Request, ctx: Ctx) {
       },
     });
     if (!item) return jsonError("Item not found", 404);
+    const tableToken = new URL(request.url).searchParams.get("table");
+    const seated = tableToken
+      ? await prisma.diningTable.findFirst({
+          where: { token: tableToken, hotelId: item.hotelId, active: true },
+          select: { id: true },
+        })
+      : null;
     const viewer = await viewerPlace(session?.id ?? null);
-    if (!visibleInCity(viewer, item.hotel)) return jsonError("city.blocked", 404);
+    if (!seated && !visibleInCity(viewer, item.hotel)) return jsonError("city.blocked", 404);
     const liked = session
       ? Boolean(await prisma.menuLike.findUnique({ where: { userId_menuItemId: { userId: session.id, menuItemId: id } } }))
       : false;

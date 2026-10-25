@@ -10,6 +10,7 @@ import { DistanceChip } from "@/components/maps/DistanceChip";
 import { MapModal } from "@/components/maps/MapModal";
 import { StayDatePicker } from "@/components/booking/StayDatePicker";
 import { HotelReviewBar } from "@/components/reviews/HotelReviewBar";
+import { QrSignInLink } from "@/components/customer/QrSignInLink";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { api } from "@/lib/api";
@@ -25,31 +26,38 @@ type PlatformFlags = { enableRestaurants?: boolean; enableHotels?: boolean };
 
 const CATEGORIES = ["All", "Beverages", "Fasting", "Regular"] as const;
 
-export default function RestaurantPage() {
-  const params = useParams<{ id: string }>();
+export default function RestaurantPage({ qrToken }: { qrToken?: string } = {}) {
+  const params = useParams<{ id?: string }>();
   const search = useSearchParams();
-  const tableToken = search.get("table") || "";
+  const tableToken = qrToken || search.get("table") || "";
   const router = useRouter();
   const { refresh, cartCount, locale, t, coords } = useApp();
   const toast = useToast();
+  const hotelId = qrToken ? undefined : params.id;
+  const { data: qrTable, error: qrError } = useQuery<{ table: DiningTable; hotel: Hotel }>(
+    qrToken ? `/api/tables?token=${encodeURIComponent(qrToken)}` : null,
+  );
+  const restaurantId = qrToken ? qrTable?.hotel.id : hotelId;
   const geo = coords ? `${tableToken ? "&" : "?"}lat=${coords.lat}&lng=${coords.lng}` : "";
   const { data: hotel, setData: setHotel, error } = useQuery<Hotel>(
-    `/api/hotels/${params.id}${tableToken ? `?table=${tableToken}` : ""}${geo}`,
+    restaurantId ? `/api/hotels/${restaurantId}${tableToken ? `?table=${tableToken}` : ""}${geo}` : null,
   );
   const { data: menu, reload: reloadMenu } = useQuery<MenuItem[]>(
-    `/api/menu?hotelId=${params.id}${tableToken ? `&table=${tableToken}` : ""}${coords ? `&lat=${coords.lat}&lng=${coords.lng}` : ""}`,
+    restaurantId
+      ? `/api/menu?hotelId=${restaurantId}${tableToken ? `&table=${tableToken}` : ""}${coords ? `&lat=${coords.lat}&lng=${coords.lng}` : ""}`
+      : null,
   );
   const { data: platform } = useQuery<PlatformFlags>("/api/settings");
-  const showStay = platform?.enableHotels !== false && (!hotel || venueOffersStay(hotel));
+  const showStay = !qrToken && platform?.enableHotels !== false && (!hotel || venueOffersStay(hotel));
   const showFood = platform?.enableRestaurants !== false && (!hotel || venueOffersFood(hotel));
   const { data: rooms, reload: reloadRooms } = useQuery<Room[]>(
-    showStay ? `/api/rooms?hotelId=${params.id}` : null,
+    showStay && restaurantId ? `/api/rooms?hotelId=${restaurantId}` : null,
   );
   const { data: seated } = useQuery<{ table: DiningTable } | null>(
     tableToken ? `/api/tables?token=${tableToken}` : null,
   );
   const { data: venuePromos } = useQuery<Promotion[]>(
-    tableToken ? `/api/promotions?hotelId=${params.id}` : null,
+    tableToken && restaurantId ? `/api/promotions?hotelId=${restaurantId}` : null,
   );
 
   useEffect(() => {
@@ -67,7 +75,7 @@ export default function RestaurantPage() {
   );
 
   useEffect(() => {
-    if (search.get("rate") !== "1") return;
+    if (qrToken || search.get("rate") !== "1") return;
     const nextSearch = new URLSearchParams(search.toString());
     nextSearch.delete("rate");
     nextSearch.delete("tab");
@@ -77,7 +85,7 @@ export default function RestaurantPage() {
     window.requestAnimationFrame(() => {
       document.getElementById("write-review")?.scrollIntoView({ behavior: "smooth", block: "start" });
     });
-  }, [params.id, router, search]);
+  }, [params.id, qrToken, router, search]);
 
   async function add(item: MenuItem) {
     await api("/api/cart", {
@@ -97,6 +105,8 @@ export default function RestaurantPage() {
     }
   }
 
+  if (qrToken && qrError) return <EmptyState title={t("table.invalid")} body={t("qr.body")} />;
+  if (qrToken && (!qrTable || !hotel)) return <EmptyState title={t("auth.loading")} body={t("rest.loadingBody")} />;
   if (error) return <EmptyState title={t("city.blocked")} body={t("city.blockedBody")} />;
   if (!hotel) return <EmptyState title={t("rest.loading")} body={t("rest.loadingBody")} />;
 
@@ -113,17 +123,50 @@ export default function RestaurantPage() {
           <div className="grid h-40 place-items-center bg-surface-muted sm:h-52 md:h-64 lg:h-72">No photo</div>
         )}
         <Link
-          href="/customer"
+          href={qrToken ? `/q/${qrToken}` : "/customer"}
           className="absolute left-4 top-4 grid h-10 w-10 place-items-center rounded-full bg-header/70 text-header-ink"
           aria-label="Back"
         >
           ←
         </Link>
+        {qrToken ? (
+          <>
+            <QrSignInLink
+              href="/?next=%2Fcustomer"
+              className="grid h-10 w-10 place-items-center rounded-full bg-header/80 text-header-ink"
+            >
+              {t("auth.signIn")}
+            </QrSignInLink>
+            <Link
+              href={`/q/${qrToken}/cart`}
+              className="absolute right-4 top-4 grid h-10 w-10 place-items-center rounded-full bg-header/80 text-header-ink"
+              aria-label={t("nav.cart")}
+            >
+              <span className="relative">
+                <ShoppingCart size={18} />
+                {cartCount > 0 ? (
+                  <span className="absolute -right-3 -top-3 grid h-5 min-w-5 place-items-center rounded-pill bg-badge px-1 text-[10px] font-bold text-white">
+                    {cartCount}
+                  </span>
+                ) : null}
+              </span>
+            </Link>
+          </>
+        ) : null}
       </div>
       <div className="px-4 pb-8 lg:px-6">
         <h1 className="mt-5 text-3xl font-semibold tracking-tight">
           {pickLocalized(locale, hotel.name, hotel.nameAm, hotel.nameOm)}
         </h1>
+        {qrToken && search.get("payment") ? (
+          <p role="status" className="mt-3 rounded-md bg-primary-soft px-3 py-2 text-sm font-medium text-ink">
+            {search.get("payment") === "paid"
+              ? t("payment.confirmed")
+              : search.get("payment") === "pending"
+                ? t("payment.checking")
+                : t("payment.notCompleted")}
+          </p>
+        ) : null}
         {seated?.table ? (
           <p className="mt-2 text-sm font-semibold text-primary">{t("table.seated", { name: seated.table.label })}</p>
         ) : null}
@@ -176,7 +219,7 @@ export default function RestaurantPage() {
                     key={item.id}
                     item={item}
                     likes={item.likes}
-                    href={`/customer/items/${item.id}`}
+                    href={qrToken ? `/q/${qrToken}/menu/${item.id}` : `/customer/items/${item.id}`}
                     onAdd={() => void add(item)}
                     onLike={() => void like(item)}
                   />
@@ -200,10 +243,10 @@ export default function RestaurantPage() {
       </div>
       {cartCount > 0 ? (
         <Link
-          href="/customer/cart"
+          href={qrToken ? `/q/${qrToken}/cart` : "/customer/cart"}
           className="fixed right-4 z-10 grid h-12 w-12 place-items-center rounded-md bg-header text-header-ink shadow-card sm:h-14 sm:w-14"
           style={{ bottom: "calc(1.25rem + env(safe-area-inset-bottom))" }}
-          aria-label="Open cart"
+          aria-label={t("nav.cart")}
         >
           <span className="relative">
             <ShoppingCart />

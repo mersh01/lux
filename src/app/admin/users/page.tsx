@@ -23,6 +23,7 @@ export default function AdminUsersPage() {
   const { data: hotels } = useQuery<Hotel[]>("/api/hotels");
   const [error, setError] = useState<string | null>(null);
   const [showAdd, setShowAdd] = useState(false);
+  const [newRole, setNewRole] = useState<Role>("admin");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [rowError, setRowError] = useState<string | null>(null);
 
@@ -83,6 +84,7 @@ export default function AdminUsersPage() {
         addOpen={showAdd}
         onAddToggle={() => {
           setError(null);
+          setNewRole("admin");
           setShowAdd((value) => !value);
         }}
       />
@@ -104,10 +106,13 @@ export default function AdminUsersPage() {
                   password: String(form.get("password")),
                   phone: String(form.get("phone")),
                   role: String(form.get("role")) as Role,
-                  hotelId: String(form.get("hotelId") || "") || undefined,
+                  ...(String(form.get("role")) === "hotel_owner"
+                    ? { hotelId: String(form.get("hotelId") || "") }
+                    : {}),
                 }),
               });
               formEl.reset();
+              setNewRole("admin");
               setShowAdd(false);
               await reload();
             } catch (err) {
@@ -119,21 +124,29 @@ export default function AdminUsersPage() {
           <Field name="email" type="email" label={t("profile.email")} required />
           <Field name="phone" label={t("profile.phone")} />
           <Field name="password" type="password" label={t("auth.password")} minLength={8} required />
-          <SelectField name="role" label={t("list.role")} required>
+          <SelectField
+            name="role"
+            label={t("list.role")}
+            required
+            defaultValue="admin"
+            onChange={(event) => setNewRole(event.target.value as Role)}
+          >
             {ADMIN_CREATE_ROLES.map((role) => (
               <option key={role} value={role}>
                 {t(`role.${role}` as MsgKey)}
               </option>
             ))}
           </SelectField>
-          <SelectField name="hotelId" label={t("list.hotel")}>
-            <option value="">—</option>
-            {(hotels ?? []).map((hotel) => (
-              <option key={hotel.id} value={hotel.id}>
-                {hotel.name}
-              </option>
-            ))}
-          </SelectField>
+          {newRole === "hotel_owner" ? (
+            <SelectField name="hotelId" label={t("list.hotel")} required>
+              <option value="">—</option>
+              {(hotels ?? []).map((hotel) => (
+                <option key={hotel.id} value={hotel.id}>
+                  {hotel.name}
+                </option>
+              ))}
+            </SelectField>
+          ) : null}
           {error ? <p className="text-sm text-badge md:col-span-2">{error}</p> : null}
           <Button className="md:col-span-2">{t("list.addUser")}</Button>
         </form>

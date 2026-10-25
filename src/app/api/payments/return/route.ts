@@ -87,6 +87,17 @@ export async function GET(request: Request) {
     });
   }
 
+  const qrOrder = await prisma.order.findFirst({
+    where: { paymentRef: txRef, source: "qr", tableCode: { not: "" } },
+    select: { tableCode: true },
+    orderBy: { createdAt: "desc" },
+  });
+  if (qrOrder?.tableCode) {
+    return NextResponse.redirect(
+      `${origin}/q/${encodeURIComponent(qrOrder.tableCode)}/menu?payment=${result}`,
+    );
+  }
+
   return NextResponse.redirect(
     `${origin}/customer/orders?pay=${encodeURIComponent(txRef)}&payment=${result}`,
   );

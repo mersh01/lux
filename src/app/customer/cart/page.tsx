@@ -12,7 +12,7 @@ import { pickLocalized } from "@/lib/i18n";
 import { useApp } from "@/lib/store";
 import { useToast } from "@/components/ui/Toast";
 
-export default function CartPage() {
+export default function CartPage({ qrToken }: { qrToken?: string } = {}) {
   const { cart, cartTotal, refresh, locale, t } = useApp();
   const toast = useToast();
   const router = useRouter();
@@ -36,14 +36,19 @@ export default function CartPage() {
   return (
     <>
       <div className="-mx-4 -mt-4 mb-4 lg:-mx-6 lg:mb-6">
-        <AppHeader title={t("cart.title")} backHref="/customer" onClear={() => void clear()} />
+        <AppHeader
+          title={t("cart.title")}
+          backHref={qrToken ? `/q/${qrToken}/menu` : "/customer"}
+          onClear={() => void clear()}
+          signInHref={qrToken ? "/?next=%2Fcustomer" : undefined}
+        />
       </div>
       {cart.length === 0 ? (
         <EmptyState
           title={t("cart.empty")}
           body={t("cart.emptyBody")}
           action={
-            <Link href="/customer">
+            <Link href={qrToken ? `/q/${qrToken}/menu` : "/customer"}>
               <Button>{t("cart.exploreCta")}</Button>
             </Link>
           }
@@ -93,7 +98,12 @@ export default function CartPage() {
             {Object.keys(grouped).length > 1 ? (
               <p className="mt-2 text-sm text-muted">{t("checkout.split", { count: Object.keys(grouped).length })}</p>
             ) : null}
-            <Button size="lg" className="mt-5 w-full" icon={CreditCard} onClick={() => router.push("/customer/checkout")}>
+            <Button
+              size="lg"
+              className="mt-5 w-full"
+              icon={CreditCard}
+              onClick={() => router.push(qrToken ? `/q/${qrToken}/checkout` : "/customer/checkout")}
+            >
               {t("cart.checkout")}
             </Button>
           </Card>

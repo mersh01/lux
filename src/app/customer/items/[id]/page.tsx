@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ShoppingCart, Store } from "lucide-react";
 import { useParams, useRouter } from "next/navigation";
 import { VendorLine } from "@/components/customer/Cards";
+import { QrSignInLink } from "@/components/customer/QrSignInLink";
 import { Button } from "@/components/ui/Button";
 import { HeartButton } from "@/components/ui/HeartButton";
 import { EmptyState } from "@/components/ui/Primitives";
@@ -15,13 +16,17 @@ import { useApp, useQuery } from "@/lib/store";
 import { useToast } from "@/components/ui/Toast";
 import type { Hotel, MenuItem } from "@/lib/types";
 
-export default function ItemDetailsPage() {
-  const params = useParams<{ id: string }>();
+export default function ItemDetailsPage({ qrToken }: { qrToken?: string } = {}) {
+  const params = useParams<{ id?: string; itemId?: string }>();
+  const itemId = params.id || params.itemId;
   const router = useRouter();
   const toast = useToast();
   const { refresh, locale, t } = useApp();
-  const { data: item, error, reload } = useQuery<MenuItem>(`/api/menu/${params.id}`);
-  const { data: hotel } = useQuery<Hotel>(item ? `/api/hotels/${item.hotelId}` : null);
+  const tableQuery = qrToken ? `?table=${encodeURIComponent(qrToken)}` : "";
+  const { data: item, error, reload } = useQuery<MenuItem>(
+    itemId ? `/api/menu/${itemId}${tableQuery}` : null,
+  );
+  const { data: hotel } = useQuery<Hotel>(item ? `/api/hotels/${item.hotelId}${tableQuery}` : null);
 
   if (error) {
     return (
@@ -54,7 +59,13 @@ export default function ItemDetailsPage() {
           ←
         </button>
         <h1 className="flex-1 text-center text-base font-semibold tracking-tight">{t("item.details")}</h1>
-        <span className="w-10" />
+        {qrToken ? (
+          <QrSignInLink href="/?next=%2Fcustomer" className="grid h-10 w-10 place-items-center rounded-full border border-line text-primary">
+            {t("auth.signIn")}
+          </QrSignInLink>
+        ) : (
+          <span className="w-10" />
+        )}
       </header>
       <div className="mx-auto grid max-w-4xl gap-8 px-4 pb-10 lg:grid-cols-[1.1fr_0.9fr] lg:items-start">
         <div className="relative">
@@ -78,7 +89,7 @@ export default function ItemDetailsPage() {
           <p className="mt-2 text-xl font-semibold md:text-2xl">{formatMoney(item.price)}</p>
           {hotelName ? (
             <Link
-              href={`/customer/restaurants/${item.hotelId}`}
+              href={qrToken ? `/q/${qrToken}/menu` : `/customer/restaurants/${item.hotelId}`}
               className="mt-3 inline-flex items-center gap-2 text-sm font-medium text-accent hover:underline"
             >
               <Store size={16} strokeWidth={1.75} />
@@ -100,22 +111,24 @@ export default function ItemDetailsPage() {
             onClick={async () => {
               // If the guest arrived via a table QR, forward the seated token so
               // the cart city-gate is bypassed for this hotel's items.
-              let tableToken: string | undefined;
-              try {
-                const raw = sessionStorage.getItem("lux_table");
-                const parsed = raw ? (JSON.parse(raw) as { token?: string; hotelId?: string }) : null;
-                if (parsed?.token && (!parsed.hotelId || parsed.hotelId === item.hotelId)) {
-                  tableToken = parsed.token;
+              let tableToken: string | undefined = qrToken;
+              if (!qrToken) {
+                try {
+                  const raw = sessionStorage.getItem("lux_table");
+                  const parsed = raw ? (JSON.parse(raw) as { token?: string; hotelId?: string }) : null;
+                  if (parsed?.token && (!parsed.hotelId || parsed.hotelId === item.hotelId)) {
+                    tableToken = parsed.token;
+                  }
+                } catch {
+                  tableToken = undefined;
                 }
-              } catch {
-                /* no table session */
               }
               await api("/api/cart", {
                 method: "POST",
                 body: JSON.stringify({ menuItemId: item.id, quantity: 1, tableToken }),
               });
               await refresh();
-              router.push("/customer/cart");
+              router.push(qrToken ? `/q/${qrToken}/cart` : "/customer/cart");
             }}
           >
             {t("item.addToCart")} • {formatMoney(item.price, "Br")}

@@ -108,20 +108,25 @@ export async function POST(request: Request) {
     if (!digitalAvailable()) {
       return jsonError("payment.unavailable", 400);
     }
-    let user = await prisma.user.findUnique({ where: { id: session.id } });
+    const user = await prisma.user.findUnique({ where: { id: session.id } });
     if (!user) return jsonError("Please sign in", 401);
-    if (body.tableToken?.trim() && user.email.endsWith("@guest.lux")) {
-      return jsonError("Sign in to your account before ordering from a table QR code", 401);
-    }
+    const guestSession = user.email.endsWith("@guest.lux");
+    if (guestSession && !body.tableToken?.trim()) return jsonError("table.invalid", 400);
+    const table = body.tableToken
+      ? await prisma.diningTable.findFirst({
+          where: { token: body.tableToken, active: true },
+          include: { hotel: { select: { id: true } } },
+        })
+      : null;
+    if (body.tableToken && !table) return jsonError("table.invalid", 400);
     const payEmail = body.paymentEmail?.trim().toLowerCase();
-    const needsPayEmail = user.email.endsWith("@guest.lux");
+    const needsPayEmail = guestSession;
     if (needsPayEmail) {
       if (!payEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payEmail)) {
         return jsonError("checkout.emailRequired", 400);
       }
-      user = await prisma.user.update({ where: { id: user.id }, data: { email: payEmail } });
     }
-    const chapaEmail = user.email;
+    const chapaEmail = needsPayEmail ? payEmail! : user.email;
     const cartInclude = {
       item: {
         include: {
@@ -169,16 +174,7 @@ export async function POST(request: Request) {
     if (cart.some((row) => row.item.hotel.comingSoon)) {
       return jsonError("comingSoon", 400);
     }
-    const table = body.tableToken
-      ? await prisma.diningTable.findFirst({
-          where: { token: body.tableToken, active: true },
-          include: { hotel: { select: { id: true } } },
-        })
-      : null;
-    if (fulfillment === "dine-in" && body.tableToken && !table) {
-      return jsonError("table.invalid", 400);
-    }
-    if (fulfillment === "dine-in" && table && cart.some((row) => row.item.hotelId !== table.hotelId)) {
+    if (table && cart.some((row) => row.item.hotelId !== table.hotelId)) {
       return jsonError("table.otherHotel", 400);
     }
     const settings = await getSettings();
@@ -203,7 +199,7 @@ export async function POST(request: Request) {
     }
     const customerPlace = { lat: user?.lat, lng: user?.lng, address: body.address?.trim() || user?.address || "" };
     const seated = fulfillment === "dine-in" && Boolean(table);
-    if (!seated && cart.some((row) => !sameCity(customerPlace, row.item.hotel))) {
+    if (!table && cart.some((row) => !sameCity(customerPlace, row.item.hotel))) {
       return jsonError("city.blocked", 400);
     }
     const groups = new Map<string, typeof cart>();

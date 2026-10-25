@@ -31,6 +31,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Logo } from "@/components/brand/Logo";
+import { QrSignInLink } from "@/components/customer/QrSignInLink";
 import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Primitives";
 import { LanguageSwitcher } from "@/components/layout/LanguageSwitcher";
@@ -276,12 +277,14 @@ export function AppHeader({
   backHref,
   brand,
   onClear,
+  signInHref,
 }: {
   title: string;
   subtitle?: string;
   backHref?: string;
   brand?: boolean;
   onClear?: () => void;
+  signInHref?: string;
 }) {
   const { user, t } = useApp();
   return (
@@ -293,7 +296,7 @@ export function AppHeader({
               <ArrowLeft size={20} strokeWidth={1.75} />
             </Link>
           ) : (
-            <Logo href={user ? homePath(user.role) : "/"} light compact />
+            <Logo href={signInHref || (user ? homePath(user.role) : "/")} light compact />
           )}
           <div className="min-w-0">
             {brand ? (
@@ -313,10 +316,19 @@ export function AppHeader({
             <button type="button" onClick={onClear} aria-label={t("ui.clear")} className="grid h-9 w-9 place-items-center rounded-full hover:bg-white/10">
               <Trash2 size={18} strokeWidth={1.75} />
             </button>
-          ) : user ? (
+          ) : user && !signInHref ? (
             <NotificationBell />
           ) : null}
-          <ProfileAvatar />
+          {signInHref ? (
+            <QrSignInLink
+              href={signInHref}
+              className="grid h-9 w-9 place-items-center rounded-full bg-white/10 text-header-ink hover:bg-white/15"
+            >
+              {t("auth.signIn")}
+            </QrSignInLink>
+          ) : (
+            <ProfileAvatar />
+          )}
         </div>
       </div>
     </header>
@@ -491,12 +503,14 @@ export function Guard({
   children: ReactNode;
   allowGuestBrowse?: boolean;
 }) {
-  const { user, ready, t } = useApp();
+  const { user, ready, t, logout } = useApp();
   const router = useRouter();
   const pathname = usePathname();
   const guestOk =
     allowGuestBrowse && allow.includes("customer") && !user && isCustomerBrowsePath(pathname);
-  const denied = ready && !guestOk && (!user || !allow.includes(user.role));
+  const qrGuest = Boolean(user?.email.endsWith("@guest.lux"));
+  const guestOutsideQr = qrGuest && !pathname.startsWith("/q/");
+  const denied = ready && !guestOk && (!user || !allow.includes(user.role) || guestOutsideQr);
 
   useEffect(() => {
     if (!denied) return;
@@ -506,8 +520,12 @@ export function Guard({
     const qs = typeof window !== "undefined" ? window.location.search : "";
     const full = pathname && pathname !== "/" ? `${pathname}${qs}` : "";
     const next = full ? `/?next=${encodeURIComponent(full)}` : "/";
+    if (guestOutsideQr) {
+      void logout().then(() => router.replace(next)).catch(() => router.replace("/"));
+      return;
+    }
     router.replace(next);
-  }, [denied, pathname, router]);
+  }, [denied, guestOutsideQr, logout, pathname, router]);
 
   if (!ready || denied) {
     return (
