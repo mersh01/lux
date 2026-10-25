@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { AppHeader } from "@/components/layout/AppShell";
 import { Button } from "@/components/ui/Button";
 import { Card, EmptyState } from "@/components/ui/Primitives";
@@ -13,15 +13,16 @@ import { useApp, useQuery } from "@/lib/store";
 import type { Order } from "@/lib/types";
 
 export default function DeliveryJobsPage() {
-  const { refresh, locale, t, coords, requestLocation } = useApp();
-  const { data: jobs, reload } = useQuery<Order[]>("/api/orders?unassigned=1");
+  const { refresh, locale, t, coords, requestLocation, locating, locationError } = useApp();
+  const query = new URLSearchParams({ unassigned: "1" });
+  if (coords) {
+    query.set("lat", String(coords.lat));
+    query.set("lng", String(coords.lng));
+  }
+  const { data: jobs, reload } = useQuery<Order[]>(`/api/orders?${query.toString()}`);
   const [mapOrder, setMapOrder] = useState<Order | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    if (coords) void reload();
-  }, [coords?.lat, coords?.lng, reload]);
 
   async function claim(order: Order) {
     setError("");
@@ -48,6 +49,15 @@ export default function DeliveryJobsPage() {
         <AppHeader title={t("delivery.jobs")} subtitle={t("delivery.ready")} />
       </div>
       {error ? <p className="mb-3 text-sm font-medium text-primary">{error}</p> : null}
+      {!coords ? (
+        <Card className="mb-3">
+          <p className="text-sm text-muted">{t("delivery.needLocation")}</p>
+          {locationError ? <p className="mt-2 text-sm text-primary">{t(locationError)}</p> : null}
+          <Button className="mt-3" variant="secondary" disabled={locating} onClick={() => void requestLocation()}>
+            {locating ? t("auth.loading") : t("home.needGps")}
+          </Button>
+        </Card>
+      ) : null}
       {!jobs?.length ? (
         <EmptyState title={t("delivery.none")} body={t("delivery.nothingBody")} />
       ) : (

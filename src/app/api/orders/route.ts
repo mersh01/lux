@@ -2,7 +2,7 @@ import { catchRoute, jsonError, requireSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { hotelIdFor, orderDto, orderInclude } from "@/lib/serializers";
 import { mePayload } from "@/lib/me";
-import { viewerPlace, visibleJob } from "@/lib/placeFilter";
+import { coordsFromUrl, livePlace, viewerPlace, visibleJob } from "@/lib/placeFilter";
 import { sameCity } from "@/lib/geo";
 import { getSettings, platformDeliveryFee } from "@/lib/settings";
 import {
@@ -62,7 +62,7 @@ export async function GET(request: Request) {
       orderBy: { createdAt: "desc" },
     });
     if (session.role === "delivery") {
-      const rider = await viewerPlace(session.id);
+      const rider = livePlace(await viewerPlace(session.id), coordsFromUrl(request.url));
       const settings = await getSettings();
       const visible = orders.filter((order) => {
         if (order.riderId === session.id) return true;

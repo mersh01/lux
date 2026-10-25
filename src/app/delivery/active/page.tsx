@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { AppHeader } from "@/components/layout/AppShell";
 import { Button } from "@/components/ui/Button";
 import { Card, EmptyState, StatusBadge } from "@/components/ui/Primitives";
@@ -27,7 +28,15 @@ export default function DeliveryActivePage() {
       </div>
       {error ? <p className="mb-3 text-sm font-medium text-primary">{error}</p> : null}
       {current.length === 0 ? (
-        <EmptyState title={t("delivery.nothing")} body={t("delivery.nothingBody")} />
+        <EmptyState
+          title={t("delivery.nothing")}
+          body={t("delivery.nothingBody")}
+          action={
+            <Link href="/delivery">
+              <Button variant="secondary">{t("delivery.jobs")}</Button>
+            </Link>
+          }
+        />
       ) : (
         <div className="grid gap-3">
           {current.map((order) => (
